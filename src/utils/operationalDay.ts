@@ -1,0 +1,528 @@
+import { ShiftReport, ShiftHorario, TrainAcceptanceLot, RailwayShiftTrainItem, TrainForecast } from '../types';
+import { isTrainComparativoOk } from './wagonAnalysis';
+
+export const SHIFT_SEQUENCE: ShiftHorario[] = ['07x13', '13x19', '19x01', '01x07'];
+
+/**
+ * Returns the next shift in sequence and whether a new operational day starts
+ */
+export const getNextShiftHorario = (current: ShiftHorario): { nextShift: ShiftHorario; isNewDay: boolean } => {
+  const idx = SHIFT_SEQUENCE.indexOf(current);
+  if (idx === -1 || idx === SHIFT_SEQUENCE.length - 1) {
+    return { nextShift: '07x13', isNewDay: true };
+  }
+  return { nextShift: SHIFT_SEQUENCE[idx + 1], isNewDay: false };
+};
+
+/**
+ * Converts BR Date (DD/MM/AAAA) or ISO Date (YYYY-MM-DD / YYYY/MM/DD) to a standard Date object
+ */
+export const parseBrOrIsoDate = (dateStr: string): Date => {
+  if (!dateStr) return new Date();
+  const clean = String(dateStr).trim();
+  let timeStr = '00:00:00';
+  let datePart = clean;
+
+  if (clean.includes('T')) {
+    const [d, t] = clean.split('T');
+    datePart = d;
+    timeStr = t || timeStr;
+  } else if (clean.includes(' ')) {
+    const [d, ...t] = clean.split(' ');
+    datePart = d;
+    timeStr = t.join(' ') || timeStr;
+  }
+
+  const timeTokens = timeStr.split(':').map((x) => parseInt(x, 10) || 0);
+  const hours = timeTokens[0] || 0;
+  const minutes = timeTokens[1] || 0;
+  const seconds = timeTokens[2] || 0;
+
+  if (datePart.includes('/')) {
+    const parts = datePart.split('/');
+    if (parts.length === 3) {
+      if (parts[0].length === 4) {
+        // YYYY/MM/DD
+        return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), hours, minutes, seconds);
+      } else {
+        // DD/MM/YYYY
+        return new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]), hours, minutes, seconds);
+      }
+    }
+  }
+  if (datePart.includes('-')) {
+    const parts = datePart.split('-');
+    if (parts.length >= 3) {
+      if (parts[0].length === 4) {
+        // YYYY-MM-DD
+        const dd = parts[2].substring(0, 2);
+        return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(dd), hours, minutes, seconds);
+      } else {
+        // DD-MM-YYYY
+        return new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]), hours, minutes, seconds);
+      }
+    }
+  }
+  const d = new Date(clean);
+  return isNaN(d.getTime()) ? new Date() : d;
+};
+
+export const formatDateToBR = (dateObj: Date): string => {
+  if (!dateObj || isNaN(dateObj.getTime())) return '';
+  const dd = String(dateObj.getDate()).padStart(2, '0');
+  const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const yyyy = dateObj.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+};
+
+export const ensureDateBR = (dateStr: string): string => {
+  if (!dateStr) return formatDateToBR(new Date());
+  const clean = String(dateStr).trim();
+  if (clean.includes('/')) {
+    const parts = clean.split('/');
+    if (parts.length === 3) {
+      if (parts[0].length === 4) {
+        // YYYY/MM/DD -> DD/MM/YYYY
+        return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+      } else {
+        // DD/MM/YYYY
+        return `${parts[0].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[2]}`;
+      }
+    }
+  }
+  if (clean.includes('-')) {
+    const parts = clean.split('-');
+    if (parts.length >= 3) {
+      if (parts[0].length === 4) {
+        // YYYY-MM-DD
+        const dd = parts[2].substring(0, 2);
+        return `${dd.padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+      } else {
+        // DD-MM-YYYY
+        return `${parts[0].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[2]}`;
+      }
+    }
+  }
+  return formatDateToBR(parseBrOrIsoDate(clean));
+};
+
+/**
+ * Returns the current active operational day key (DD/MM/AAAA).
+ * The operational day starts at 07:00 AM and ends at 07:00 AM of the next day.
+ * At 07:00 AM / 07:01 AM of a new day, a new operational cycle begins.
+ */
+export const getCurrentOperationalDayKey = (now: Date = new Date()): string => {
+  const d = new Date(now);
+  if (d.getHours() < 7) {
+    d.setDate(d.getDate() - 1);
+  }
+  return formatDateToBR(d);
+};
+
+/**
+ * Calculates the Operational Day Key (07:00 as 07:00 do dia seguinte).
+ * Returns DD/MM/AAAA string corresponding to the starting date of the 24h operational cycle.
+ */
+export const getOperationalDayKey = (dateStr: string, shiftHorario?: ShiftHorario): string => {
+  if (!dateStr) return getCurrentOperationalDayKey();
+  return ensureDateBR(dateStr);
+};
+
+export interface OperationalDayGroup {
+  opDateKey: string; // e.g. "22/07/2026"
+  reports: ShiftReport[];
+  isCompleted: boolean; // True if 01x07 is submitted
+  totalLotsCount: number;
+  totalAnticipationCount: number;
+}
+
+/**
+ * Groups reports by operational cycle and extracts accumulated data for new reports.
+ * Accepts optional targetOpDateKey to target a specific operational day cycle (e.g. past unclosed cycles).
+ */
+export const getAccumulatedDataForNewReport = (
+  reports: ShiftReport[],
+  targetOpDateKey?: string,
+  activeTrains?: TrainForecast[]
+): {
+  suggestedShift: ShiftHorario;
+  suggestedDate: string;
+  accumulatedAcceptanceLots: TrainAcceptanceLot[];
+  anticipationTrains: RailwayShiftTrainItem[];
+  dischargeTrains: RailwayShiftTrainItem[];
+  lastReport: ShiftReport | null;
+} => {
+  const currentOpKey = getCurrentOperationalDayKey();
+  const activeOpKey = targetOpDateKey || currentOpKey;
+
+  // Helper para adicionar trens e lotes em descarga ativa diretamente de activeTrains
+  const mergeActiveTrainsInDischarge = (
+    targetDischargeMap: Map<string, RailwayShiftTrainItem>,
+    targetLotsMap: Map<string, TrainAcceptanceLot>
+  ) => {
+    if (!activeTrains || activeTrains.length === 0) return;
+
+    activeTrains.forEach((t) => {
+      const dischargedCount = t.wagons?.filter((w) => w.isDischarged).length || 0;
+      const isFullyDischarged = (t.wagons?.length || 0) > 0 && dischargedCount === t.wagons.length;
+      const isEmDescarga =
+        t.trainStatus === 'EM_DESCARGA' ||
+        t.shiftDocStatus === 'ACEITE' ||
+        Boolean(t.acceptanceTime);
+
+      if (isEmDescarga && !isFullyDischarged && t.trainStatus !== 'CONCLUIDO') {
+        const code = t.trainCode.trim().toUpperCase();
+        targetDischargeMap.set(code, {
+          id: `item-dis-${t.id}`,
+          trainId: t.id,
+          originalTrainCode: t.trainCode,
+          terminalUnit: t.terminalUnit || (t.terminalId === 'term-teag' ? 'TEAG' : 'TEG'),
+          docArrivalTime:
+            t.acceptanceDate && t.acceptanceTime
+              ? `${t.acceptanceDate} ${t.acceptanceTime}`
+              : t.eta || '',
+          trainCode: t.trainCode,
+          docStatus: 'ACEITE',
+          dockingTime: t.acceptanceTime || t.dockingTime || '',
+          conferenceStatus: t.conferenceStatus || 'REALIZADA',
+          typingStatus: t.typingStatus || 'REALIZADA',
+          confrontationStatus: t.confrontationStatus || 'REALIZADA',
+          comparativoStatus:
+            isTrainComparativoOk(t) ? 'REALIZADA' : 'NÃO REALIZADA',
+          client: t.client || '',
+          railroad: t.railroad,
+          wagonsCount: t.wagonsCount || t.wagons?.length || 60,
+          commodity: t.commodity,
+        });
+
+        // Garantir lote de aceite correspondente
+        const lotKey = `${code}_${t.client || ''}_${t.acceptanceTime || ''}`;
+        if (!targetLotsMap.has(lotKey)) {
+          targetLotsMap.set(lotKey, {
+            id: `lot-acc-${t.id}`,
+            terminalUnit: t.terminalUnit || (t.terminalId === 'term-teag' ? 'TEAG' : 'TEG'),
+            trainCode: t.trainCode,
+            date: t.acceptanceDate || activeOpKey,
+            acceptanceTime: t.acceptanceTime || t.dockingTime || '',
+            product: t.commodity,
+            railroad: t.railroad,
+            client: t.client || '',
+            wagonsCount: t.wagonsCount || t.wagons?.length || 0,
+            originName: t.origin || '',
+            cnpjTransbordo: '',
+            transshipmentTerminal: '',
+          });
+        }
+      }
+    });
+  };
+
+  const mergeActiveTrainsInAnticipation = (
+    targetAnticipationMap: Map<string, RailwayShiftTrainItem>
+  ) => {
+    if (!activeTrains || activeTrains.length === 0) return;
+
+    activeTrains.forEach((t) => {
+      if (t.trainStatus === 'CONCLUIDO') return;
+      const isEmDescarga =
+        t.trainStatus === 'EM_DESCARGA' ||
+        t.shiftDocStatus === 'ACEITE' ||
+        Boolean(t.acceptanceTime);
+
+      if (!isEmDescarga) {
+        const code = t.trainCode.trim().toUpperCase();
+        if (!targetAnticipationMap.has(code)) {
+          targetAnticipationMap.set(code, {
+            id: `item-ant-${t.id}`,
+            trainId: t.id,
+            originalTrainCode: t.trainCode,
+            terminalUnit: t.terminalUnit || (t.terminalId === 'term-teag' ? 'TEAG' : 'TEG'),
+            docArrivalTime: t.shiftDocArrivalTime || t.eta || '',
+            trainCode: t.trainCode,
+            docStatus: (t.shiftDocStatus as any) || 'ANTECIPAÇÃO',
+            dockingTime: '', // Vem em branco para novo relatório não deixar de atualizar
+            conferenceStatus: t.conferenceStatus || 'REALIZADA',
+            typingStatus: t.typingStatus || 'REALIZADA',
+            confrontationStatus: t.confrontationStatus || 'NÃO REALIZADA',
+            comparativoStatus:
+              isTrainComparativoOk(t) ? 'REALIZADA' : 'NÃO REALIZADA',
+            client: t.client || '',
+            railroad: t.railroad,
+            wagonsCount: t.wagonsCount || t.wagons?.length || 60,
+            commodity: t.commodity,
+          });
+        }
+      }
+    });
+  };
+
+  if (!reports || reports.length === 0) {
+    const dischargeMap = new Map<string, RailwayShiftTrainItem>();
+    const lotsMap = new Map<string, TrainAcceptanceLot>();
+    const anticipationMap = new Map<string, RailwayShiftTrainItem>();
+    mergeActiveTrainsInDischarge(dischargeMap, lotsMap);
+    mergeActiveTrainsInAnticipation(anticipationMap);
+
+    return {
+      suggestedShift: '07x13',
+      suggestedDate: activeOpKey,
+      accumulatedAcceptanceLots: Array.from(lotsMap.values()),
+      anticipationTrains: Array.from(anticipationMap.values()),
+      dischargeTrains: Array.from(dischargeMap.values()),
+      lastReport: null,
+    };
+  }
+
+  // Filter reports belonging strictly to activeOpKey cycle
+  const currentCycleReports = reports
+    .filter((r) => getOperationalDayKey(r.date, r.shiftHorario) === activeOpKey)
+    .sort((a, b) => {
+      const idxA = SHIFT_SEQUENCE.indexOf(a.shiftHorario);
+      const idxB = SHIFT_SEQUENCE.indexOf(b.shiftHorario);
+      return idxA - idxB;
+    });
+
+  if (currentCycleReports.length === 0) {
+    // If no reports exist yet in this activeOpKey cycle, find the chronologically most recent report
+    // before or on this date to carry over pending S/DOC / ANTECIPAÇÃO trains
+    const sortedAll = [...reports].sort((a, b) => {
+      const dateA = parseBrOrIsoDate(a.date).getTime();
+      const dateB = parseBrOrIsoDate(b.date).getTime();
+      if (dateA !== dateB) return dateA - dateB;
+      const idxA = SHIFT_SEQUENCE.indexOf(a.shiftHorario);
+      const idxB = SHIFT_SEQUENCE.indexOf(b.shiftHorario);
+      return idxA - idxB;
+    });
+
+    const targetTime = parseBrOrIsoDate(activeOpKey).getTime();
+    const previousReports = sortedAll.filter(
+      (r) => parseBrOrIsoDate(r.date).getTime() <= targetTime
+    );
+    const globalLastReport =
+      previousReports.length > 0
+        ? previousReports[previousReports.length - 1]
+        : sortedAll[sortedAll.length - 1] || null;
+
+    const sdocAndAnticipationTrainsMap = new Map<string, RailwayShiftTrainItem>();
+    const dischargeTrainsMap = new Map<string, RailwayShiftTrainItem>();
+    if (globalLastReport && globalLastReport.railwayItems) {
+      globalLastReport.railwayItems.forEach((item) => {
+        if (item.docStatus === 'ACEITE') {
+          dischargeTrainsMap.set(item.id || item.trainCode, { ...item });
+        } else if (item.docStatus === 'S/DOC' || item.docStatus === 'ANTECIPAÇÃO') {
+          sdocAndAnticipationTrainsMap.set(item.id || item.trainCode, {
+            ...item,
+            dockingTime: '', // Vem em branco para novo relatório não deixar de atualizar
+          });
+        }
+      });
+    }
+
+    // Also gather acceptance lots from globalLastReport
+    const globalLotsMap = new Map<string, TrainAcceptanceLot>();
+    if (globalLastReport && globalLastReport.acceptanceLots) {
+      globalLastReport.acceptanceLots.forEach((lot) => {
+        const key = `${lot.trainCode}_${lot.client}_${lot.acceptanceTime}_${lot.originName}_${lot.wagonsCount}`;
+        globalLotsMap.set(key, lot);
+      });
+    }
+
+    // Sincronizar trens e lotes em descarga ativa atual e antecipação
+    mergeActiveTrainsInDischarge(dischargeTrainsMap, globalLotsMap);
+    mergeActiveTrainsInAnticipation(sdocAndAnticipationTrainsMap);
+
+    return {
+      suggestedShift: '07x13',
+      suggestedDate: activeOpKey,
+      accumulatedAcceptanceLots: Array.from(globalLotsMap.values()),
+      anticipationTrains: Array.from(sdocAndAnticipationTrainsMap.values()),
+      dischargeTrains: Array.from(dischargeTrainsMap.values()),
+      lastReport: globalLastReport,
+    };
+  }
+
+  // If reports exist in this cycle
+  const lastReportInCycle = currentCycleReports[currentCycleReports.length - 1];
+  const { nextShift } = getNextShiftHorario(lastReportInCycle.shiftHorario);
+
+  // 1. Gather all acceptance lots in this operational cycle
+  const lotsMap = new Map<string, TrainAcceptanceLot>();
+  currentCycleReports.forEach((rep) => {
+    if (rep.acceptanceLots) {
+      rep.acceptanceLots.forEach((lot) => {
+        const key = `${lot.trainCode}_${lot.client}_${lot.acceptanceTime}_${lot.originName}_${lot.wagonsCount}`;
+        lotsMap.set(key, lot);
+      });
+    }
+  });
+
+  // 2. Gather trains with status 'ACEITE' (em descarga), 'S/DOC' e 'ANTECIPAÇÃO' from last report in current cycle
+  const sdocAndAnticipationTrainsMap = new Map<string, RailwayShiftTrainItem>();
+  const dischargeTrainsMap = new Map<string, RailwayShiftTrainItem>();
+  if (lastReportInCycle && lastReportInCycle.railwayItems) {
+    lastReportInCycle.railwayItems.forEach((item) => {
+      if (item.docStatus === 'ACEITE') {
+        dischargeTrainsMap.set(item.id || item.trainCode, { ...item });
+      } else if (item.docStatus === 'S/DOC' || item.docStatus === 'ANTECIPAÇÃO') {
+        sdocAndAnticipationTrainsMap.set(item.id || item.trainCode, {
+          ...item,
+          dockingTime: '', // Vem em branco para novo relatório não deixar de atualizar
+        });
+      }
+    });
+  }
+
+  // Sincronizar trens e lotes em descarga ativa atual e antecipação
+  mergeActiveTrainsInDischarge(dischargeTrainsMap, lotsMap);
+  mergeActiveTrainsInAnticipation(sdocAndAnticipationTrainsMap);
+
+  return {
+    suggestedShift: nextShift,
+    suggestedDate: activeOpKey,
+    accumulatedAcceptanceLots: Array.from(lotsMap.values()),
+    anticipationTrains: Array.from(sdocAndAnticipationTrainsMap.values()),
+    dischargeTrains: Array.from(dischargeTrainsMap.values()),
+    lastReport: lastReportInCycle,
+  };
+};
+
+/**
+ * Groups reports by Operational Day (07:00 as 07:00 do dia seguinte).
+ * Automatically ensures the current active operational day cycle card is present.
+ */
+export const groupReportsByOperationalDay = (
+  reports: ShiftReport[],
+  knownOpKeys?: string[]
+): OperationalDayGroup[] => {
+  const groupsMap = new Map<string, ShiftReport[]>();
+
+  if (reports && reports.length > 0) {
+    reports.forEach((rep) => {
+      const key = getOperationalDayKey(rep.date, rep.shiftHorario);
+      if (!groupsMap.has(key)) {
+        groupsMap.set(key, []);
+      }
+      groupsMap.get(key)!.push(rep);
+    });
+  }
+
+  // Ensure current active operational day cycle card exists (created automatically at 07:00/07:01 AM)
+  const currentOpKey = getCurrentOperationalDayKey();
+  if (!groupsMap.has(currentOpKey)) {
+    groupsMap.set(currentOpKey, []);
+  }
+
+  // Ensure all registered operational cycle keys exist (prevents deleting empty cycles when reports are deleted)
+  if (knownOpKeys && knownOpKeys.length > 0) {
+    knownOpKeys.forEach((key) => {
+      if (key && !groupsMap.has(key)) {
+        groupsMap.set(key, []);
+      }
+    });
+  }
+
+  const result: OperationalDayGroup[] = [];
+
+  groupsMap.forEach((repList, opDateKey) => {
+    // Sort reports within group by shift sequence
+    const sortedReports = [...repList].sort((a, b) => {
+      const idxA = SHIFT_SEQUENCE.indexOf(a.shiftHorario);
+      const idxB = SHIFT_SEQUENCE.indexOf(b.shiftHorario);
+      return idxA - idxB;
+    });
+
+    const isCompleted = sortedReports.some((r) => r.shiftHorario === '01x07' && !r.isDraft);
+
+    // Calculate total acceptance lots in day
+    const lotsMap = new Map<string, boolean>();
+    sortedReports.forEach((r) => {
+      (r.acceptanceLots || []).forEach((lot) => {
+        lotsMap.set(`${lot.trainCode}_${lot.client}_${lot.acceptanceTime}_${lot.wagonsCount}`, true);
+      });
+    });
+
+    // Calculate active anticipation trains
+    let anticipationCount = 0;
+    const lastRepInGroup = sortedReports[sortedReports.length - 1];
+    if (lastRepInGroup && lastRepInGroup.railwayItems) {
+      anticipationCount = lastRepInGroup.railwayItems.filter((i) => i.docStatus === 'ANTECIPAÇÃO').length;
+    }
+
+    result.push({
+      opDateKey,
+      reports: sortedReports,
+      isCompleted,
+      totalLotsCount: lotsMap.size,
+      totalAnticipationCount: anticipationCount,
+    });
+  });
+
+  // Sort groups descending by date
+  result.sort((a, b) => parseBrOrIsoDate(b.opDateKey).getTime() - parseBrOrIsoDate(a.opDateKey).getTime());
+
+  return result;
+};
+
+/**
+ * Validates if shift report creation requires a user confirmation dialog.
+ */
+export const checkShiftReportCreationWarning = (
+  shiftReports: ShiftReport[],
+  targetOpKey?: string | null,
+  targetHorario?: ShiftHorario | null
+): { needsConfirmation: boolean; message: string } => {
+  if (!shiftReports || shiftReports.length === 0) {
+    if (targetHorario && targetHorario !== '07x13') {
+      return {
+        needsConfirmation: true,
+        message: 'DESEJA MESMO INICIAR UM NOVO RELATÓRIO DE TURNO? O turno selecionado está fora de sequência.',
+      };
+    }
+    return { needsConfirmation: false, message: '' };
+  }
+
+  // Check if ANY existing report in workspace is in progress (draft / not finalized)
+  const hasUnfinalizedReport = shiftReports.some((r) => r.isDraft || !r.isFinalized);
+
+  const activeOpKey = targetOpKey || getCurrentOperationalDayKey();
+
+  const currentCycleReports = shiftReports
+    .filter((r) => getOperationalDayKey(r.date, r.shiftHorario) === activeOpKey)
+    .sort((a, b) => {
+      const idxA = SHIFT_SEQUENCE.indexOf(a.shiftHorario);
+      const idxB = SHIFT_SEQUENCE.indexOf(b.shiftHorario);
+      return idxA - idxB;
+    });
+
+  let expectedNextShift: ShiftHorario = '07x13';
+  if (currentCycleReports.length > 0) {
+    const lastReportInCycle = currentCycleReports[currentCycleReports.length - 1];
+    const { nextShift } = getNextShiftHorario(lastReportInCycle.shiftHorario);
+    expectedNextShift = nextShift;
+  }
+
+  // 1. Quick action shortcut clicked (targetHorario is specified)
+  if (targetHorario) {
+    const targetIdx = SHIFT_SEQUENCE.indexOf(targetHorario);
+    const expectedIdx = SHIFT_SEQUENCE.indexOf(expectedNextShift);
+    const isSkippingShift = targetIdx > expectedIdx;
+
+    if (hasUnfinalizedReport || isSkippingShift) {
+      return {
+        needsConfirmation: true,
+        message: 'O último relatório ainda está em andamento. DESEJA MESMO INICIAR UM NOVO RELATÓRIO?',
+      };
+    }
+  } else {
+    // 2. Main "+ FORMALIZAR RELATÓRIO DE TURNO" button clicked
+    if (hasUnfinalizedReport) {
+      return {
+        needsConfirmation: true,
+        message: 'O último relatório ainda está em andamento. DESEJA MESMO INICIAR UM NOVO RELATÓRIO?',
+      };
+    }
+  }
+
+  return { needsConfirmation: false, message: '' };
+};
+

@@ -1,0 +1,6 @@
+{
+  "name": "FERROVIA ATIVA",
+  "description": "Sistema de gestão ferroviária (módulo de relatórios, relatório de turno, comparativo digital, descarga em tempo real e listagem sequencial).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
