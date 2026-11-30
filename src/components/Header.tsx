@@ -35,6 +35,17 @@ export const Header: React.FC<HeaderProps> = ({ onNavigateToDashboard }) => {
 
         {/* Right Actions: Usuário + Departamento + Restaurar (Supervisor) + Sair */}
         <div className="flex items-center gap-2">
+          {isSupervisor && (
+            <button
+              type="button"
+              onClick={resetToInitialData}
+              title="Limpar todos registros (VAI SE EXCLUIDO EM BREVE)"
+              className="flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-cyan-950/60 hover:border-[#00A3A6]/50 text-xs transition-all cursor-pointer bg-[#08213D]/80 px-2.5 py-1.5 rounded-md border border-slate-700/80 font-medium shadow-2xs active:scale-95"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="hidden md:inline">Restaurar</span>
+            </button>
+          )}
           {userProfile && (
             <button
               type="button"
@@ -61,17 +72,7 @@ export const Header: React.FC<HeaderProps> = ({ onNavigateToDashboard }) => {
             </button>
           )}
 
-          {isSupervisor && (
-            <button
-              type="button"
-              onClick={resetToInitialData}
-              title="Limpar registros e restaurar configurações padrão (Supervisor)"
-              className="flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-cyan-950/60 hover:border-[#00A3A6]/50 text-xs transition-all cursor-pointer bg-[#08213D]/80 px-2.5 py-1.5 rounded-md border border-slate-700/80 font-medium shadow-2xs active:scale-95"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="hidden md:inline">Restaurar</span>
-            </button>
-          )}
+
 
           {userProfile && (
             <button
