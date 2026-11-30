@@ -3417,7 +3417,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
               {/* Question requested specifically by user */}
               <div className="bg-amber-50 border-l-4 border-amber-500 p-3.5 rounded-r shadow-2xs">
                 <p className="text-sm font-black text-amber-950 leading-snug">
-                  Deseja mesmo mover o comparativo para finalizados? Essa ação é irreversível.
+                  Deseja mesmo mover o comparativo para finalizados (talhados)? Essa ação é irreversível.
                 </p>
               </div>
 

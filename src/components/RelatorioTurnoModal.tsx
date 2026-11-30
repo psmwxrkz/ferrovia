@@ -140,20 +140,63 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
   const now = new Date();
   const todayStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
 
+  const getMatchedTrainForRow = (row: RailwayShiftTrainItem) => {
+    const cleanCode = (row.trainCode || '').trim().toUpperCase();
+    const origCode = (row.originalTrainCode || '').trim().toUpperCase();
+    if (!row.trainId && !cleanCode && !origCode) return undefined;
+    return (trains || []).find(
+      (t) =>
+        (row.trainId && t.id === row.trainId) ||
+        (cleanCode && t.trainCode.trim().toUpperCase() === cleanCode) ||
+        (origCode && t.trainCode.trim().toUpperCase() === origCode)
+    );
+  };
+
   // Helper para verificar o status do Comparativo em tempo real parametrizado com Gestão Ferroviária
   const getEffectiveComparativoStatus = (row: RailwayShiftTrainItem): StatusSimNao => {
     if (!row.trainCode && !row.trainId) return row.comparativoStatus || 'NÃO REALIZADA';
 
-    const cleanCode = (row.trainCode || '').trim().toUpperCase();
-    const matchingTrain = trains.find(
-      (t) => (row.trainId && t.id === row.trainId) || (cleanCode && t.trainCode.trim().toUpperCase() === cleanCode)
-    );
+    const matchingTrain = getMatchedTrainForRow(row);
 
     if (matchingTrain) {
       return isTrainComparativoOk(matchingTrain) ? 'REALIZADA' : 'NÃO REALIZADA';
     }
 
     return row.comparativoStatus || 'NÃO REALIZADA';
+  };
+
+  const getWagonsColumnState = (row: RailwayShiftTrainItem) => {
+    const matchedTrain = getMatchedTrainForRow(row);
+    const isComparativoOk = matchedTrain
+      ? isTrainComparativoOk(matchedTrain)
+      : row.comparativoStatus === 'REALIZADA';
+
+    const comparativoCount =
+      matchedTrain?.wagons && matchedTrain.wagons.length > 0
+        ? matchedTrain.wagons.length
+        : Number(matchedTrain?.wagonsCount || row.wagonsCount || 0);
+
+    const isStatusEditable = row.docStatus === 'S/DOC' || row.docStatus === 'ANTECIPAÇÃO';
+    const isLocked = isComparativoOk || !isStatusEditable;
+
+    const displayCount = isComparativoOk
+      ? String(comparativoCount)
+      : row.wagonsCount && Number(row.wagonsCount) > 0
+      ? String(row.wagonsCount)
+      : '';
+
+    const lockMessage = isComparativoOk
+      ? `Comparativo formalizado com ${comparativoCount} vagões`
+      : 'Alteração permitida apenas com status S/DOC ou ANTECIPAÇÃO sem comparativo finalizado';
+
+    return {
+      matchedTrain,
+      isComparativoOk,
+      comparativoCount,
+      isLocked,
+      displayCount,
+      lockMessage,
+    };
   };
 
   const getStatusSelectClass = (status?: StatusSimNao) => {
@@ -434,6 +477,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
           const matchedTrain = (trains || []).find(
             (t) => (item.trainId && t.id === item.trainId) || t.trainCode.trim().toUpperCase() === code
           );
+          const compOk = matchedTrain ? isTrainComparativoOk(matchedTrain) : false;
           const syncedDockingTime =
             item.docStatus === 'ACEITE' && matchedTrain?.acceptanceTime?.trim()
               ? matchedTrain.acceptanceTime.trim()
@@ -443,8 +487,11 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
             trainId: item.trainId || matchedTrain?.id,
             originalTrainCode: item.originalTrainCode || item.trainCode,
             dockingTime: syncedDockingTime,
+            wagonsCount: compOk && matchedTrain
+              ? matchedTrain.wagons.length
+              : (item.wagonsCount || matchedTrain?.wagonsCount),
             comparativoStatus: matchedTrain
-              ? (isTrainComparativoOk(matchedTrain) ? 'REALIZADA' : 'NÃO REALIZADA')
+              ? (compOk ? 'REALIZADA' : 'NÃO REALIZADA')
               : (item.comparativoStatus || 'NÃO REALIZADA'),
           });
         }
@@ -460,6 +507,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
           const matchedTrain = (trains || []).find(
             (t) => (item.trainId && t.id === item.trainId) || t.trainCode.trim().toUpperCase() === code
           );
+          const compOk = matchedTrain ? isTrainComparativoOk(matchedTrain) : false;
           const syncedDockingTime =
             item.docStatus === 'ACEITE' && matchedTrain?.acceptanceTime?.trim()
               ? matchedTrain.acceptanceTime.trim()
@@ -469,8 +517,11 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
             trainId: item.trainId || matchedTrain?.id,
             originalTrainCode: item.originalTrainCode || item.trainCode,
             dockingTime: syncedDockingTime,
+            wagonsCount: compOk && matchedTrain
+              ? matchedTrain.wagons.length
+              : (item.wagonsCount || matchedTrain?.wagonsCount),
             comparativoStatus: matchedTrain
-              ? (isTrainComparativoOk(matchedTrain) ? 'REALIZADA' : 'NÃO REALIZADA')
+              ? (compOk ? 'REALIZADA' : 'NÃO REALIZADA')
               : (item.comparativoStatus || 'NÃO REALIZADA'),
           });
         }
@@ -491,6 +542,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
           const code = t.trainCode.trim().toUpperCase();
           if (!addedCodes.has(code)) {
             addedCodes.add(code);
+            const compOk = isTrainComparativoOk(t);
             combined.push({
               id: `item-dis-${t.id}`,
               trainId: t.id,
@@ -506,11 +558,10 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
               conferenceStatus: t.conferenceStatus || 'REALIZADA',
               typingStatus: t.typingStatus || 'REALIZADA',
               confrontationStatus: t.confrontationStatus || 'REALIZADA',
-              comparativoStatus:
-                isTrainComparativoOk(t) ? 'REALIZADA' : 'NÃO REALIZADA',
+              comparativoStatus: compOk ? 'REALIZADA' : 'NÃO REALIZADA',
               client: t.client || '',
               railroad: t.railroad,
-              wagonsCount: t.wagonsCount || t.wagons?.length || 60,
+              wagonsCount: compOk ? t.wagons.length : (t.wagonsCount || t.wagons?.length || undefined),
               commodity: t.commodity,
             });
           }
@@ -531,6 +582,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
           const code = t.trainCode.trim().toUpperCase();
           if (!addedCodes.has(code)) {
             addedCodes.add(code);
+            const compOk = isTrainComparativoOk(t);
             combined.push({
               id: `item-ant-${t.id}`,
               trainId: t.id,
@@ -543,11 +595,10 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
               conferenceStatus: t.conferenceStatus || 'REALIZADA',
               typingStatus: t.typingStatus || 'REALIZADA',
               confrontationStatus: t.confrontationStatus || 'NÃO REALIZADA',
-              comparativoStatus:
-                isTrainComparativoOk(t) ? 'REALIZADA' : 'NÃO REALIZADA',
+              comparativoStatus: compOk ? 'REALIZADA' : 'NÃO REALIZADA',
               client: t.client || '',
               railroad: t.railroad,
-              wagonsCount: t.wagonsCount || t.wagons?.length || 60,
+              wagonsCount: compOk ? t.wagons.length : (t.wagonsCount || undefined),
               commodity: t.commodity,
             });
           }
@@ -564,13 +615,17 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
           const matchedTrain = (trains || []).find(
             (t) => (item.trainId && t.id === item.trainId) || t.trainCode.trim().toUpperCase() === code
           );
+          const compOk = matchedTrain ? isTrainComparativoOk(matchedTrain) : false;
           combined.push({
             ...item,
             trainId: item.trainId || matchedTrain?.id,
             originalTrainCode: item.originalTrainCode || item.trainCode,
             dockingTime: !initialReport ? '' : (item.dockingTime || ''),
+            wagonsCount: compOk && matchedTrain
+              ? matchedTrain.wagons.length
+              : (item.wagonsCount || matchedTrain?.wagonsCount),
             comparativoStatus: matchedTrain
-              ? (isTrainComparativoOk(matchedTrain) ? 'REALIZADA' : 'NÃO REALIZADA')
+              ? (compOk ? 'REALIZADA' : 'NÃO REALIZADA')
               : (item.comparativoStatus || 'NÃO REALIZADA'),
           });
         }
@@ -682,19 +737,36 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
     setRailwayRows((prev) => {
       let changed = false;
       const next = prev.map((row) => {
-        if (row.docStatus !== 'ACEITE') return row;
         const codeUpper = (row.trainCode || '').trim().toUpperCase();
         const matched = trains.find(
           (t) =>
             (row.trainId && t.id === row.trainId) ||
             (codeUpper && t.trainCode.trim().toUpperCase() === codeUpper)
         );
-        const authoritativeTime = matched?.acceptanceTime?.trim();
-        if (authoritativeTime && row.dockingTime !== authoritativeTime) {
-          changed = true;
-          return { ...row, dockingTime: authoritativeTime };
+        if (!matched) return row;
+
+        let updatedRow = row;
+        if (row.docStatus === 'ACEITE') {
+          const authoritativeTime = matched.acceptanceTime?.trim();
+          if (authoritativeTime && row.dockingTime !== authoritativeTime) {
+            changed = true;
+            updatedRow = { ...updatedRow, dockingTime: authoritativeTime };
+          }
         }
-        return row;
+
+        if (isTrainComparativoOk(matched)) {
+          const compWagons = matched.wagons.length;
+          if (updatedRow.wagonsCount !== compWagons || updatedRow.comparativoStatus !== 'REALIZADA') {
+            changed = true;
+            updatedRow = {
+              ...updatedRow,
+              wagonsCount: compWagons,
+              comparativoStatus: 'REALIZADA',
+            };
+          }
+        }
+
+        return updatedRow;
       });
       return changed ? next : prev;
     });
@@ -815,7 +887,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
         comparativoStatus: 'NÃO REALIZADA',
         client: '',
         railroad: '',
-        wagonsCount: 60,
+        wagonsCount: undefined,
         commodity: commodityText,
       },
     ]);
@@ -875,6 +947,25 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
           if (field === 'dockingTime' && row.docStatus === 'ACEITE') {
             return row;
           }
+
+          // Quantidade de vagões só pode ser alterada com status S/DOC ou ANTECIPAÇÃO e sem comparativo OK
+          if (field === 'wagonsCount') {
+            const { isLocked } = getWagonsColumnState(row);
+            if (isLocked) return row;
+            const digits = String(value ?? '').replace(/\D/g, '');
+            const parsedCount = digits ? parseInt(digits, 10) : undefined;
+            const updatedWagonRow = { ...row, wagonsCount: parsedCount };
+
+            const targetTrainForWagons = getMatchedTrainForRow(row);
+            if (targetTrainForWagons && !isTrainComparativoOk(targetTrainForWagons) && parsedCount && parsedCount > 0) {
+              updateTrainForecast(targetTrainForWagons.id, {
+                wagonsCount: parsedCount,
+                estimatedTonnageTn: parsedCount * 100,
+              });
+            }
+            return updatedWagonRow;
+          }
+
           const updatedRow = { ...row, [field]: value };
 
           // Se mudar o prefixo, preserva originalTrainCode e atualiza lotes de aceite associados
@@ -1040,7 +1131,9 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
         if (!row.dockingTime || !row.dockingTime.trim()) missingFields.push('Encoste');
         if (!row.client || !row.client.trim()) missingFields.push('Cliente');
         if (!row.railroad || !row.railroad.trim()) missingFields.push('Ferrovia');
-        if (!row.wagonsCount || Number(row.wagonsCount) <= 0) missingFields.push('Vagões');
+        const { isComparativoOk, comparativoCount } = getWagonsColumnState(row);
+        const effectiveWagonsCount = isComparativoOk ? comparativoCount : Number(row.wagonsCount || 0);
+        if (!effectiveWagonsCount || effectiveWagonsCount <= 0) missingFields.push('QTD Vagões');
         if (!row.commodity || !row.commodity.trim()) missingFields.push('Mercadoria');
 
         if (missingFields.length > 0) {
@@ -1181,13 +1274,17 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
     const totalExternal = (tegTrucks.externalYard || 0) + (teagTrucks.externalYard || 0);
     const totalInTerminal = (tegTrucks.inTerminal || 0) + (teagTrucks.inTerminal || 0);
 
-    const totalWagons = railwayRows.reduce((acc, row) => acc + Number(row.wagonsCount || 0), 0);
-    const totalTonnage = totalWagons * 100;
+    const finalRailwayItems = railwayRows.map((row) => {
+      const { isComparativoOk, comparativoCount } = getWagonsColumnState(row);
+      return {
+        ...row,
+        wagonsCount: isComparativoOk ? comparativoCount : row.wagonsCount,
+        comparativoStatus: getEffectiveComparativoStatus(row),
+      };
+    });
 
-    const finalRailwayItems = railwayRows.map((row) => ({
-      ...row,
-      comparativoStatus: getEffectiveComparativoStatus(row),
-    }));
+    const totalWagons = finalRailwayItems.reduce((acc, row) => acc + Number(row.wagonsCount || 0), 0);
+    const totalTonnage = totalWagons * 100;
 
     const finalAcceptanceLots = acceptanceLots.map((lot) => ({
       ...lot,
@@ -1842,17 +1939,18 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
               </div>
 
               <div className="p-2 overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs font-sans border border-slate-300 table-fixed">
+                <table className="w-full text-left border-collapse text-xs font-sans border border-slate-300 table-fixed min-w-[1120px]">
                   <colgroup>
-                    <col className="w-[12%]" />
-                    <col className="w-[8%]" />
-                    <col className="w-[8%]" />
-                    <col className="w-[10%]" />
+                    <col className="w-[11%]" />
+                    <col className="w-[7%]" />
+                    <col className="w-[7%]" />
                     <col className="w-[7%]" />
                     <col className="w-[10%]" />
+                    <col className="w-[6%]" />
                     <col className="w-[10%]" />
                     <col className="w-[10%]" />
-                    <col className="w-[11%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[10%]" />
                     <col />
                     <col className="w-[28px]" />
                   </colgroup>
@@ -1860,6 +1958,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                     <tr className="bg-orange-100/70 text-orange-950 font-mono text-[10px] uppercase border-b border-orange-300 divide-x divide-orange-200">
                       <th className="p-1.5 font-black text-center">Dt-Hr Link</th>
                       <th className="p-1.5 font-black text-center">Prefixo</th>
+                      <th className="p-1.5 font-black text-center">QTD Vagões</th>
                       <th className="p-1.5 font-black text-center">Ferrovia</th>
                       <th className="p-1.5 font-black text-center">Status</th>
                       <th className="p-1.5 font-black text-center">Encoste</th>
@@ -1885,14 +1984,16 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                   <tbody className="divide-y divide-slate-300">
                     {railwayRows.filter((r) => r.terminalUnit === 'TEG').length === 0 ? (
                       <tr>
-                        <td colSpan={11} className="p-3 text-center text-slate-500 italic">
+                        <td colSpan={12} className="p-3 text-center text-slate-500 italic">
                           Nenhum trem registrado para o Terminal TEG.
                         </td>
                       </tr>
                     ) : (
                       railwayRows
                         .filter((r) => r.terminalUnit === 'TEG')
-                        .map((row) => (
+                        .map((row) => {
+                          const wagonsState = getWagonsColumnState(row);
+                          return (
                           <tr key={row.id} className="divide-x divide-slate-300 hover:bg-orange-50/40 transition-colors">
                             {/* Data-Hora Doc Chegou */}
                             <td className="p-1">
@@ -1917,6 +2018,40 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                 placeholder=""
                                 className="w-full bg-amber-50/80 border border-amber-300 font-mono font-black text-slate-900 px-1.5 py-1 rounded text-center text-xs focus:outline-none uppercase"
                               />
+                            </td>
+
+                            {/* QTD Vagões */}
+                            <td className="p-1 relative" title={wagonsState.isLocked ? wagonsState.lockMessage : 'Quantidade de vagões'}>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={wagonsState.displayCount}
+                                readOnly={wagonsState.isLocked}
+                                disabled={wagonsState.isLocked}
+                                onChange={(e) => {
+                                  if (wagonsState.isLocked) return;
+                                  handleUpdateRow(row.id, 'wagonsCount', e.target.value.replace(/\D/g, ''));
+                                }}
+                                placeholder=""
+                                maxLength={4}
+                                title={wagonsState.isLocked ? wagonsState.lockMessage : 'Quantidade de vagões'}
+                                className={`w-full font-mono text-xs px-1.5 py-1 rounded focus:outline-none text-center font-black ${
+                                  wagonsState.isLocked
+                                    ? 'bg-emerald-50/80 border border-emerald-300 text-emerald-950 pl-5 cursor-not-allowed'
+                                    : 'bg-white border border-slate-200 text-slate-900 focus:border-orange-500'
+                                }`}
+                              />
+                              {wagonsState.isLocked && (
+                                <button
+                                  type="button"
+                                  tabIndex={-1}
+                                  onClick={() => showToast(wagonsState.lockMessage, 'info')}
+                                  title={wagonsState.lockMessage}
+                                  className="absolute left-2 top-1/2 -translate-y-1/2 text-emerald-800 hover:text-emerald-950 cursor-pointer p-0.5 rounded hover:bg-black/10 transition-colors"
+                                >
+                                  <Lock className="w-2.5 h-2.5" />
+                                </button>
+                              )}
                             </td>
 
                             {/* Ferrovia */}
@@ -2115,7 +2250,8 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                               <DeleteConfirmButton onDelete={() => handleRemoveRailwayRow(row.id)} />
                             </td>
                           </tr>
-                        ))
+                          );
+                        })
                     )}
                   </tbody>
                 </table>
@@ -2168,17 +2304,18 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
               </div>
 
               <div className="p-2 overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs font-sans border border-slate-300 table-fixed">
+                <table className="w-full text-left border-collapse text-xs font-sans border border-slate-300 table-fixed min-w-[1120px]">
                   <colgroup>
-                    <col className="w-[12%]" />
-                    <col className="w-[8%]" />
-                    <col className="w-[8%]" />
-                    <col className="w-[10%]" />
+                    <col className="w-[11%]" />
+                    <col className="w-[7%]" />
+                    <col className="w-[7%]" />
                     <col className="w-[7%]" />
                     <col className="w-[10%]" />
+                    <col className="w-[6%]" />
                     <col className="w-[10%]" />
                     <col className="w-[10%]" />
-                    <col className="w-[11%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[10%]" />
                     <col />
                     <col className="w-[28px]" />
                   </colgroup>
@@ -2186,6 +2323,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                     <tr className="bg-sky-100/70 text-sky-950 font-mono text-[10px] uppercase border-b border-sky-300 divide-x divide-sky-200">
                       <th className="p-1.5 font-black text-center">Dt-Hr Link</th>
                       <th className="p-1.5 font-black text-center">Prefixo</th>
+                      <th className="p-1.5 font-black text-center">QTD Vagões</th>
                       <th className="p-1.5 font-black text-center">Ferrovia</th>
                       <th className="p-1.5 font-black text-center">Status</th>
                       <th className="p-1.5 font-black text-center">Encoste</th>
@@ -2211,14 +2349,16 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                   <tbody className="divide-y divide-slate-300">
                     {railwayRows.filter((r) => r.terminalUnit === 'TEAG').length === 0 ? (
                       <tr>
-                        <td colSpan={11} className="p-3 text-center text-slate-500 italic">
+                        <td colSpan={12} className="p-3 text-center text-slate-500 italic">
                           Nenhum trem registrado para o Terminal TEAG.
                         </td>
                       </tr>
                     ) : (
                       railwayRows
                         .filter((r) => r.terminalUnit === 'TEAG')
-                        .map((row) => (
+                        .map((row) => {
+                          const wagonsState = getWagonsColumnState(row);
+                          return (
                           <tr key={row.id} className="divide-x divide-slate-300 hover:bg-sky-50/40 transition-colors">
                             {/* Data-Hora Doc Chegou */}
                             <td className="p-1">
@@ -2243,6 +2383,40 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                 placeholder=""
                                 className="w-full bg-amber-50/80 border border-amber-300 font-mono font-black text-slate-900 px-1.5 py-1 rounded text-center text-xs focus:outline-none uppercase"
                               />
+                            </td>
+
+                            {/* QTD Vagões */}
+                            <td className="p-1 relative" title={wagonsState.isLocked ? wagonsState.lockMessage : 'Quantidade de vagões'}>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={wagonsState.displayCount}
+                                readOnly={wagonsState.isLocked}
+                                disabled={wagonsState.isLocked}
+                                onChange={(e) => {
+                                  if (wagonsState.isLocked) return;
+                                  handleUpdateRow(row.id, 'wagonsCount', e.target.value.replace(/\D/g, ''));
+                                }}
+                                placeholder=""
+                                maxLength={4}
+                                title={wagonsState.isLocked ? wagonsState.lockMessage : 'Quantidade de vagões'}
+                                className={`w-full font-mono text-xs px-1.5 py-1 rounded focus:outline-none text-center font-black ${
+                                  wagonsState.isLocked
+                                    ? 'bg-emerald-50/80 border border-emerald-300 text-emerald-950 pl-5 cursor-not-allowed'
+                                    : 'bg-white border border-slate-200 text-slate-900 focus:border-sky-500'
+                                }`}
+                              />
+                              {wagonsState.isLocked && (
+                                <button
+                                  type="button"
+                                  tabIndex={-1}
+                                  onClick={() => showToast(wagonsState.lockMessage, 'info')}
+                                  title={wagonsState.lockMessage}
+                                  className="absolute left-2 top-1/2 -translate-y-1/2 text-emerald-800 hover:text-emerald-950 cursor-pointer p-0.5 rounded hover:bg-black/10 transition-colors"
+                                >
+                                  <Lock className="w-2.5 h-2.5" />
+                                </button>
+                              )}
                             </td>
 
                             {/* Ferrovia */}
@@ -2441,7 +2615,8 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                               <DeleteConfirmButton onDelete={() => handleRemoveRailwayRow(row.id)} />
                             </td>
                           </tr>
-                        ))
+                          );
+                        })
                     )}
                   </tbody>
                 </table>

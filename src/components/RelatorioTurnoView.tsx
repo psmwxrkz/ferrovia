@@ -426,88 +426,16 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
         </div>
       </div>
 
-      {/* Barra de Filtros por Data, Busca e Paginação */}
+      {/* Barra de Filtros Simplificada (Data Inicial, Data Final e Buscar) */}
       <div
         ref={listTopRef}
-        className="bg-white border border-slate-300 rounded-xl p-3.5 sm:p-4 shadow-xs space-y-3"
+        className="bg-white border border-slate-300 rounded-xl px-3 py-2 shadow-xs"
       >
-        {/* Linha 1: Atalhos rápidos de período + Status + Limpar */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-slate-200">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] font-mono font-black text-slate-600 uppercase flex items-center gap-1 mr-1">
-              <Filter className="w-3.5 h-3.5 text-cyan-700" />
-              <span>Período:</span>
-            </span>
-            {(
-              [
-                { id: 'TODOS', label: 'Todos' },
-                { id: 'HOJE', label: 'Hoje' },
-                { id: '7D', label: 'Últimos 7 dias' },
-                { id: '30D', label: 'Últimos 30 dias' },
-                { id: 'MES', label: 'Este mês' },
-              ] as const
-            ).map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => applyQuickPeriod(preset.id)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-bold transition-all cursor-pointer border ${
-                  activeQuickPeriod === preset.id
-                    ? 'bg-[#08213D] text-white border-[#08213D] shadow-2xs'
-                    : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center bg-slate-100 rounded-md p-0.5 border border-slate-200">
-              {(
-                [
-                  { id: 'TODOS', label: 'Todos' },
-                  { id: 'ANDAMENTO', label: 'Em andamento' },
-                  { id: 'FINALIZADOS', label: 'Finalizados' },
-                ] as const
-              ).map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(st.id);
-                    setCurrentPage(1);
-                  }}
-                  className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold transition-colors cursor-pointer ${
-                    statusFilter === st.id
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="px-2.5 py-1 rounded-md text-[11px] font-mono font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Limpar filtros</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Linha 2: Data Inicial, Data Final, Busca rápida e Itens por página */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
-          <div className="lg:col-span-3 space-y-1">
-            <label className="text-[10px] font-mono font-bold text-slate-600 uppercase flex items-center gap-1">
+        <div className="flex flex-wrap sm:flex-nowrap items-end gap-2">
+          <div className="w-[calc(50%-4px)] sm:w-40 shrink-0">
+            <label className="text-[10px] font-mono font-bold text-slate-600 uppercase flex items-center gap-1 mb-0.5">
               <Calendar className="w-3 h-3 text-cyan-700" />
-              <span>Data Inicial (De):</span>
+              <span>Data Inicial</span>
             </label>
             <input
               type="date"
@@ -517,14 +445,14 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                 setActiveQuickPeriod('CUSTOM');
                 setCurrentPage(1);
               }}
-              className="w-full px-2.5 py-1.5 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono text-slate-900 focus:outline-none focus:border-cyan-600"
+              className="w-full h-8 px-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono text-slate-900 focus:outline-none focus:border-cyan-600"
             />
           </div>
 
-          <div className="lg:col-span-3 space-y-1">
-            <label className="text-[10px] font-mono font-bold text-slate-600 uppercase flex items-center gap-1">
+          <div className="w-[calc(50%-4px)] sm:w-40 shrink-0">
+            <label className="text-[10px] font-mono font-bold text-slate-600 uppercase flex items-center gap-1 mb-0.5">
               <Calendar className="w-3 h-3 text-cyan-700" />
-              <span>Data Final (Até):</span>
+              <span>Data Final</span>
             </label>
             <input
               type="date"
@@ -534,14 +462,14 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                 setActiveQuickPeriod('CUSTOM');
                 setCurrentPage(1);
               }}
-              className="w-full px-2.5 py-1.5 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono text-slate-900 focus:outline-none focus:border-cyan-600"
+              className="w-full h-8 px-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono text-slate-900 focus:outline-none focus:border-cyan-600"
             />
           </div>
 
-          <div className="lg:col-span-4 space-y-1">
-            <label className="text-[10px] font-mono font-bold text-slate-600 uppercase flex items-center gap-1">
+          <div className="flex-1 min-w-[180px]">
+            <label className="text-[10px] font-mono font-bold text-slate-600 uppercase flex items-center gap-1 mb-0.5">
               <Search className="w-3 h-3 text-cyan-700" />
-              <span>Buscar (Data, Balancista, Trem, Turno):</span>
+              <span>Buscar</span>
             </label>
             <div className="relative">
               <input
@@ -551,8 +479,8 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                   setSearchQuery(e.target.value);
                   setCurrentPage(1);
                 }}
-                placeholder="Ex: 28/11/2026, Z90, Paulo, 07x13..."
-                className="w-full pl-2.5 pr-7 py-1.5 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono text-slate-900 placeholder-slate-400 focus:outline-none focus:border-cyan-600"
+                placeholder="Data, balancista, trem, turno..."
+                className="w-full h-8 pl-2.5 pr-7 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono text-slate-900 placeholder-slate-400 focus:outline-none focus:border-cyan-600"
               />
               {searchQuery && (
                 <button
@@ -570,65 +498,16 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-2 space-y-1">
-            <label className="text-[10px] font-mono font-bold text-slate-600 uppercase block">
-              Ciclos / Página:
-            </label>
-            <select
-              value={itemsPerPage}
-              onChange={(e) => {
-                setItemsPerPage(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              className="w-full px-2.5 py-1.5 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-cyan-600 cursor-pointer"
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="h-8 px-2.5 rounded-md text-[11px] font-mono font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+              title="Limpar filtros"
             >
-              <option value={5}>5 ciclos</option>
-              <option value={10}>10 ciclos</option>
-              <option value={20}>20 ciclos</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Linha 3: Contagem + Navegação compacta de página */}
-        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-600">
-          <span>
-            Exibindo{' '}
-            <strong className="text-slate-900">
-              {filteredOpGroups.length === 0
-                ? '0'
-                : `${(safeCurrentPage - 1) * itemsPerPage + 1}–${Math.min(
-                    safeCurrentPage * itemsPerPage,
-                    filteredOpGroups.length
-                  )}`}
-            </strong>{' '}
-            de <strong className="text-slate-900">{filteredOpGroups.length}</strong> ciclos diários
-            ({filteredReportsCount} relatórios)
-          </span>
-
-          {totalPages > 1 && (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={safeCurrentPage <= 1}
-                onClick={() => goToPage(safeCurrentPage - 1)}
-                className="p-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                title="Página anterior"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <span className="font-bold text-slate-800 px-1">
-                Página {safeCurrentPage} de {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={safeCurrentPage >= totalPages}
-                onClick={() => goToPage(safeCurrentPage + 1)}
-                className="p-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                title="Próxima página"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
+              <RotateCcw className="w-3 h-3" />
+              <span className="hidden sm:inline">Limpar</span>
+            </button>
           )}
         </div>
       </div>
@@ -897,6 +776,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                         (i.originalTrainCode && i.originalTrainCode.trim().toUpperCase() === codeUpper)
                     );
                     const tUnit = t.terminalUnit || (t.terminalId === 'term-teag' ? 'TEAG' : 'TEG');
+                    const compOk = isTrainComparativoOk(t);
                     if (existingIdx >= 0) {
                       items[existingIdx] = {
                         ...items[existingIdx],
@@ -906,8 +786,10 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                         commodity: t.commodity,
                         docStatus: 'ACEITE',
                         dockingTime: t.acceptanceTime || t.dockingTime || items[existingIdx].dockingTime,
-                        comparativoStatus:
-                          isTrainComparativoOk(t) ? 'REALIZADA' : 'NÃO REALIZADA',
+                        wagonsCount: compOk
+                          ? t.wagons.length
+                          : (items[existingIdx].wagonsCount || t.wagonsCount),
+                        comparativoStatus: compOk ? 'REALIZADA' : 'NÃO REALIZADA',
                       };
                     } else {
                       items.unshift({
@@ -925,11 +807,10 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                         conferenceStatus: t.conferenceStatus || 'REALIZADA',
                         typingStatus: t.typingStatus || 'REALIZADA',
                         confrontationStatus: t.confrontationStatus || 'REALIZADA',
-                        comparativoStatus:
-                          isTrainComparativoOk(t) ? 'REALIZADA' : 'NÃO REALIZADA',
+                        comparativoStatus: compOk ? 'REALIZADA' : 'NÃO REALIZADA',
                         client: t.client || '',
                         railroad: t.railroad,
-                        wagonsCount: t.wagonsCount || t.wagons?.length || 60,
+                        wagonsCount: compOk ? t.wagons.length : (t.wagonsCount || t.wagons?.length || undefined),
                         commodity: t.commodity,
                       });
                     }
@@ -942,6 +823,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                         (i.originalTrainCode && i.originalTrainCode.trim().toUpperCase() === codeUpper)
                     );
                     const tUnit = t.terminalUnit || (t.terminalId === 'term-teag' ? 'TEAG' : 'TEG');
+                    const compOk = isTrainComparativoOk(t);
                     if (existingIdx >= 0) {
                       items[existingIdx] = {
                         ...items[existingIdx],
@@ -954,8 +836,10 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                         conferenceStatus: t.conferenceStatus || items[existingIdx].conferenceStatus,
                         typingStatus: t.typingStatus || items[existingIdx].typingStatus,
                         confrontationStatus: t.confrontationStatus || items[existingIdx].confrontationStatus,
-                        comparativoStatus:
-                          isTrainComparativoOk(t) ? 'REALIZADA' : 'NÃO REALIZADA',
+                        wagonsCount: compOk
+                          ? t.wagons.length
+                          : (items[existingIdx].wagonsCount || t.wagonsCount),
+                        comparativoStatus: compOk ? 'REALIZADA' : 'NÃO REALIZADA',
                       };
                     } else {
                       items.push({
@@ -970,11 +854,10 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                         conferenceStatus: t.conferenceStatus || 'REALIZADA',
                         typingStatus: t.typingStatus || 'REALIZADA',
                         confrontationStatus: t.confrontationStatus || 'NÃO REALIZADA',
-                        comparativoStatus:
-                          isTrainComparativoOk(t) ? 'REALIZADA' : 'NÃO REALIZADA',
+                        comparativoStatus: compOk ? 'REALIZADA' : 'NÃO REALIZADA',
                         client: t.client || '',
                         railroad: t.railroad,
-                        wagonsCount: t.wagonsCount || t.wagons?.length || 60,
+                        wagonsCount: compOk ? t.wagons.length : (t.wagonsCount || undefined),
                         commodity: t.commodity,
                       });
                     }
@@ -1357,22 +1240,23 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                           <table className="w-full text-left border-collapse text-xs font-sans table-fixed">
                             <thead>
                               <tr className="bg-orange-100/70 text-orange-950 font-mono text-[10px] uppercase border-b border-orange-300 divide-x divide-orange-200">
-                                <th className="p-1.5 font-bold text-center w-[12%]">Dt-Hr Link</th>
-                                <th className="p-1.5 font-bold text-center w-[8%]">Prefixo</th>
-                                <th className="p-1.5 font-bold text-center w-[8%]">Ferrovia</th>
+                                <th className="p-1.5 font-bold text-center w-[11%]">Dt-Hr Link</th>
+                                <th className="p-1.5 font-bold text-center w-[7%]">Prefixo</th>
+                                <th className="p-1.5 font-bold text-center w-[7%]">QTD Vagões</th>
+                                <th className="p-1.5 font-bold text-center w-[7%]">Ferrovia</th>
                                 <th className="p-1.5 font-bold text-center w-[10%]">Status</th>
-                                <th className="p-1.5 font-bold text-center w-[8%]">Encoste</th>
+                                <th className="p-1.5 font-bold text-center w-[7%]">Encoste</th>
                                 <th className="p-1.5 font-bold text-center w-[10%]">Conferência</th>
                                 <th className="p-1.5 font-bold text-center w-[10%]">Digitação</th>
                                 <th className="p-1.5 font-bold text-center w-[10%]">Confronto</th>
-                                <th className="p-1.5 font-bold text-center w-[12%]">COMPARATIVO</th>
-                                <th className="p-1.5 font-bold text-center w-[12%]">Cliente</th>
+                                <th className="p-1.5 font-bold text-center w-[11%]">COMPARATIVO</th>
+                                <th className="p-1.5 font-bold text-center w-[10%]">Cliente</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-300">
                               {(!displayRailwayItems || displayRailwayItems.filter((i) => (i.terminalUnit || 'TEG') === 'TEG').length === 0) ? (
                                 <tr>
-                                  <td colSpan={10} className="p-3 text-center text-slate-500 italic">
+                                  <td colSpan={11} className="p-3 text-center text-slate-500 italic">
                                     Nenhum trem registrado para o Terminal TEG.
                                   </td>
                                 </tr>
@@ -1395,6 +1279,10 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
 
                                         <td className="p-1.5 font-mono font-black text-slate-900 bg-amber-50/50">
                                           {item.trainCode}
+                                        </td>
+
+                                        <td className="p-1.5 font-mono font-black text-slate-900 text-center">
+                                          {item.wagonsCount && Number(item.wagonsCount) > 0 ? item.wagonsCount : '-'}
                                         </td>
 
                                         <td className="p-1.5 font-mono font-bold text-slate-800 text-center">
@@ -1491,22 +1379,23 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                           <table className="w-full text-left border-collapse text-xs font-sans table-fixed">
                             <thead>
                               <tr className="bg-sky-100/70 text-sky-950 font-mono text-[10px] uppercase border-b border-sky-300 divide-x divide-sky-200">
-                                <th className="p-1.5 font-bold text-center w-[12%]">Dt-Hr Link</th>
-                                <th className="p-1.5 font-bold text-center w-[8%]">Prefixo</th>
-                                <th className="p-1.5 font-bold text-center w-[8%]">Ferrovia</th>
+                                <th className="p-1.5 font-bold text-center w-[11%]">Dt-Hr Link</th>
+                                <th className="p-1.5 font-bold text-center w-[7%]">Prefixo</th>
+                                <th className="p-1.5 font-bold text-center w-[7%]">QTD Vagões</th>
+                                <th className="p-1.5 font-bold text-center w-[7%]">Ferrovia</th>
                                 <th className="p-1.5 font-bold text-center w-[10%]">Status</th>
-                                <th className="p-1.5 font-bold text-center w-[8%]">Encoste</th>
+                                <th className="p-1.5 font-bold text-center w-[7%]">Encoste</th>
                                 <th className="p-1.5 font-bold text-center w-[10%]">Conferência</th>
                                 <th className="p-1.5 font-bold text-center w-[10%]">Digitação</th>
                                 <th className="p-1.5 font-bold text-center w-[10%]">Confronto</th>
-                                <th className="p-1.5 font-bold text-center w-[12%]">COMPARATIVO</th>
-                                <th className="p-1.5 font-bold text-center w-[12%]">Cliente</th>
+                                <th className="p-1.5 font-bold text-center w-[11%]">COMPARATIVO</th>
+                                <th className="p-1.5 font-bold text-center w-[10%]">Cliente</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-300">
                               {(!displayRailwayItems || displayRailwayItems.filter((i) => (i.terminalUnit || 'TEG') === 'TEAG').length === 0) ? (
                                 <tr>
-                                  <td colSpan={10} className="p-3 text-center text-slate-500 italic">
+                                  <td colSpan={11} className="p-3 text-center text-slate-500 italic">
                                     Nenhum trem registrado para o Terminal TEAG.
                                   </td>
                                 </tr>
@@ -1529,6 +1418,10 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
 
                                         <td className="p-1.5 font-mono font-black text-slate-900 bg-amber-50/50">
                                           {item.trainCode}
+                                        </td>
+
+                                        <td className="p-1.5 font-mono font-black text-slate-900 text-center">
+                                          {item.wagonsCount && Number(item.wagonsCount) > 0 ? item.wagonsCount : '-'}
                                         </td>
 
                                         <td className="p-1.5 font-mono font-bold text-slate-800 text-center">
@@ -1704,42 +1597,39 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
 
       {/* Navegação de Páginas (Rodapé) */}
       {filteredOpGroups.length > 0 && (
-        <div className="bg-white border border-slate-300 rounded-xl px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
-          <div className="text-slate-600">
+        <div className="w-fit mx-auto bg-white border border-slate-300 rounded-lg px-3 py-1.5 shadow-xs flex flex-wrap items-center justify-center gap-3 font-mono text-[11px]">
+          <div className="text-slate-600 whitespace-nowrap">
             Página <strong className="text-slate-900">{safeCurrentPage}</strong> de{' '}
-            <strong className="text-slate-900">{totalPages}</strong> ·{' '}
-            <span className="text-slate-500">
-              {filteredOpGroups.length} {filteredOpGroups.length === 1 ? 'ciclo diário' : 'ciclos diários'}
-            </span>
+            <strong className="text-slate-900">{totalPages}</strong>
           </div>
 
-          <div className="flex items-center gap-1 flex-wrap">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               disabled={safeCurrentPage <= 1}
               onClick={() => goToPage(1)}
-              className="px-2 py-1.5 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
+              className="w-6 h-6 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center"
               title="Primeira página"
+              aria-label="Primeira página"
             >
               <ChevronsLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Primeira</span>
             </button>
 
             <button
               type="button"
               disabled={safeCurrentPage <= 1}
               onClick={() => goToPage(safeCurrentPage - 1)}
-              className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
+              className="w-6 h-6 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center"
               title="Página anterior"
+              aria-label="Página anterior"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Anterior</span>
             </button>
 
-            <div className="flex items-center gap-1 px-1">
+            <div className="flex items-center gap-1 px-0.5">
               {getVisiblePageNumbers().map((item, idx) =>
                 item === 'ellipsis' ? (
-                  <span key={`ell-${idx}`} className="px-1.5 text-slate-400 select-none">
+                  <span key={`ell-${idx}`} className="px-1 text-slate-400 select-none">
                     ...
                   </span>
                 ) : (
@@ -1747,7 +1637,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                     key={item}
                     type="button"
                     onClick={() => goToPage(item)}
-                    className={`min-w-[30px] h-[30px] px-2 rounded-md border text-xs font-black transition-all cursor-pointer ${
+                    className={`min-w-[24px] h-6 px-1.5 rounded border text-[11px] font-black transition-all cursor-pointer ${
                       item === safeCurrentPage
                         ? 'bg-[#08213D] text-white border-[#08213D] shadow-xs'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
@@ -1763,10 +1653,10 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
               type="button"
               disabled={safeCurrentPage >= totalPages}
               onClick={() => goToPage(safeCurrentPage + 1)}
-              className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
+              className="w-6 h-6 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center"
               title="Próxima página"
+              aria-label="Próxima página"
             >
-              <span>Próxima</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
 
@@ -1774,10 +1664,10 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
               type="button"
               disabled={safeCurrentPage >= totalPages}
               onClick={() => goToPage(totalPages)}
-              className="px-2 py-1.5 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
+              className="w-6 h-6 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center"
               title="Última página"
+              aria-label="Última página"
             >
-              <span className="hidden sm:inline">Última</span>
               <ChevronsRight className="w-3.5 h-3.5" />
             </button>
           </div>

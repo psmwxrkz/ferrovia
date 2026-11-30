@@ -1054,6 +1054,11 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
               : item.dockingTime || existing.dockingTime || '')
           : undefined;
 
+        const existingCompOk = isTrainComparativoOk(existing);
+        const resolvedWagonsCount = existingCompOk
+          ? existing.wagons.length
+          : (item.wagonsCount && Number(item.wagonsCount) > 0 ? Number(item.wagonsCount) : existing.wagonsCount);
+
         newTrainsToUpsert.push({
           ...existing,
           trainCode: trainCode,
@@ -1075,10 +1080,11 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           conferenceStatus: item.conferenceStatus || existing.conferenceStatus,
           typingStatus: item.typingStatus || existing.typingStatus,
           confrontationStatus: item.confrontationStatus || existing.confrontationStatus,
-          comparativoStatus: item.comparativoStatus || existing.comparativoStatus,
+          comparativoStatus: existingCompOk ? 'REALIZADA' : (item.comparativoStatus || existing.comparativoStatus),
           client: item.client || existing.client,
           railroad: item.railroad || existing.railroad,
-          wagonsCount: item.wagonsCount || existing.wagonsCount,
+          wagonsCount: resolvedWagonsCount,
+          estimatedTonnageTn: resolvedWagonsCount * 100,
           commodity: item.commodity || existing.commodity,
         });
       } else {
@@ -1514,7 +1520,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
             ...t,
             ...(wagonsClient ? { client: wagonsClient } : {}),
             ...(wagonsOrigin ? { origin: wagonsOrigin } : {}),
-            totalWagons: updatedWagons.length,
+            wagonsCount: isCompOk ? updatedWagons.length : (updatedWagons.length > 0 ? updatedWagons.length : t.wagonsCount),
             trainStatus,
             comparativoStatus: isCompOk ? 'REALIZADA' : 'NÃO REALIZADA',
             wagons: updatedWagons,
@@ -1524,7 +1530,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       })
     );
 
-    // Sync matching acceptance lots in shift reports with wagons client and origin
+    // Sync matching acceptance lots & railwayItems in shift reports with wagons client, origin and comparativo count
     setShiftReports((prevReports) => {
       const targetTrain = trains.find((tr) => tr.id === trainId);
       if (!targetTrain) return prevReports;
@@ -1537,7 +1543,12 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
         (w) => w.originName && w.originName !== 'ANALISAR' && w.originName !== '(ANALISAR)'
       )?.originName;
 
-      if (!wagonsClient && !wagonsOrigin) return prevReports;
+      const isCompDone = isTrainComparativoOk({
+        wagons: updatedWagons,
+        railroad: targetTrain.railroad,
+        client: wagonsClient || targetTrain.client,
+      });
+      const nextCompStatus: 'REALIZADA' | 'NÃO REALIZADA' = isCompDone ? 'REALIZADA' : 'NÃO REALIZADA';
 
       return prevReports.map((report) => {
         let changed = false;
@@ -1557,22 +1568,21 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           return lot;
         });
 
-        const isCompDone = isTrainComparativoOk({
-          wagons: updatedWagons,
-          railroad: targetTrain.railroad,
-          client: wagonsClient || targetTrain.client,
-        });
-        const nextCompStatus: 'REALIZADA' | 'NÃO REALIZADA' = isCompDone ? 'REALIZADA' : 'NÃO REALIZADA';
-
         const railwayItems = (report.railwayItems || []).map((item) => {
           if (item.trainCode.trim().toUpperCase() === codeUpper) {
             const nextClient = wagonsClient || item.client;
-            if (nextClient !== item.client || item.comparativoStatus !== nextCompStatus) {
+            const nextWagonsCount = isCompDone ? updatedWagons.length : item.wagonsCount;
+            if (
+              nextClient !== item.client ||
+              item.comparativoStatus !== nextCompStatus ||
+              item.wagonsCount !== nextWagonsCount
+            ) {
               changed = true;
               return {
                 ...item,
                 client: nextClient,
                 comparativoStatus: nextCompStatus,
+                wagonsCount: nextWagonsCount,
               };
             }
           }

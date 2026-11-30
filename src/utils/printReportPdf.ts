@@ -1,6 +1,7 @@
-import { ShiftReport, TrainForecast } from '../types';
+import { RailwayShiftTrainItem, ShiftReport, TrainForecast } from '../types';
 import { formatDateBR, formatDateTimeBR, getTerminalDescargaSummary } from './formatters';
 import { getOperationalDayKey, SHIFT_SEQUENCE } from './operationalDay';
+import { isTrainComparativoOk } from './wagonAnalysis';
 import {
   normalizeWagonPositions,
   getWagonPositionRowTotal,
@@ -48,6 +49,19 @@ function renderSingleReportHtml(
 
   const tegSummary = getTerminalDescargaSummary('TEG', report.railwayItems || [], trains as any);
   const teagSummary = getTerminalDescargaSummary('TEAG', report.railwayItems || [], trains as any);
+
+  const getEffectiveWagonsCount = (item: RailwayShiftTrainItem): number | undefined => {
+    const codeUpper = (item.trainCode || '').trim().toUpperCase();
+    const matched = (trains || []).find(
+      (t) =>
+        (item.trainId && t.id === item.trainId) ||
+        (codeUpper && t.trainCode.trim().toUpperCase() === codeUpper)
+    );
+    if (matched && isTrainComparativoOk(matched)) {
+      return matched.wagons.length;
+    }
+    return item.wagonsCount && Number(item.wagonsCount) > 0 ? Number(item.wagonsCount) : undefined;
+  };
 
   return `
     <!-- Document Sheet for Report ID ${report.id} -->
@@ -213,40 +227,55 @@ function renderSingleReportHtml(
             </div>
             <span>PRODUTO: ${report.tegTrainProduct || report.tegProduct || 'SOJA'}</span>
           </div>
-          <table style="width:100%" class="w-full text-center border-collapse text-xs sm:text-sm font-sans">
+          <table style="width:100%; table-layout:fixed;" class="railway-print-table w-full text-center border-collapse text-xs font-sans">
+            <colgroup>
+              <col style="width:13%;" />
+              <col style="width:8%;" />
+              <col style="width:7%;" />
+              <col style="width:10%;" />
+              <col style="width:7%;" />
+              <col style="width:11%;" />
+              <col style="width:11%;" />
+              <col style="width:11%;" />
+              <col style="width:11%;" />
+              <col style="width:11%;" />
+            </colgroup>
             <thead>
-              <tr class="bg-orange-100 text-orange-950 font-mono text-[11px] sm:text-xs uppercase border-b border-orange-300">
-                <th class="p-1.5 border-r border-orange-200">Dt-Hr Link</th>
-                <th class="p-1.5 border-r border-orange-200">Trem</th>
-                <th class="p-1.5 border-r border-orange-200">Status Doc</th>
-                <th class="p-1.5 border-r border-orange-200">Encoste</th>
-                <th class="p-1.5 border-r border-orange-200">Conferência</th>
-                <th class="p-1.5 border-r border-orange-200">Digitação</th>
-                <th class="p-1.5 border-r border-orange-200">Confronto</th>
-                <th class="p-1.5 border-r border-orange-200">Comparativo</th>
-                <th class="p-1.5">Cliente</th>
+              <tr class="bg-orange-100 text-orange-950 font-mono text-[10px] uppercase border-b border-orange-300">
+                <th class="p-1 border-r border-orange-200">Dt-Hr Link</th>
+                <th class="p-1 border-r border-orange-200">Trem</th>
+                <th class="p-1 border-r border-orange-200">QTD Vagões</th>
+                <th class="p-1 border-r border-orange-200">Status Doc</th>
+                <th class="p-1 border-r border-orange-200">Encoste</th>
+                <th class="p-1 border-r border-orange-200">Conferência</th>
+                <th class="p-1 border-r border-orange-200">Digitação</th>
+                <th class="p-1 border-r border-orange-200">Confronto</th>
+                <th class="p-1 border-r border-orange-200">Comparativo</th>
+                <th class="p-1">Cliente</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200">
               ${
                 tegItems.length === 0
-                  ? `<tr><td colSpan="9" class="p-2 text-slate-500 italic">Nenhum trem registrado para o Terminal TEG.</td></tr>`
+                  ? `<tr><td colSpan="10" class="p-2 text-slate-500 italic">Nenhum trem registrado para o Terminal TEG.</td></tr>`
                   : tegItems
-                      .map(
-                        (item) => `
-                <tr class="hover:bg-slate-50 text-center font-mono text-xs sm:text-sm">
-                  <td class="p-1.5 border-r border-slate-200 text-slate-700">${formatDateTimeBR(item.docArrivalTime) || '-'}</td>
-                  <td class="p-1.5 border-r border-slate-200 font-black text-slate-900 bg-amber-50">${item.trainCode}</td>
-                  <td class="p-1.5 border-r border-slate-200 font-bold">${item.docStatus}</td>
-                  <td class="p-1.5 border-r border-slate-200 text-slate-800">${item.dockingTime || '-'}</td>
-                  <td class="p-1.5 border-r border-slate-200 text-slate-800">${item.conferenceStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1.5 border-r border-slate-200 text-slate-800">${item.typingStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1.5 border-r border-slate-200 text-slate-800">${item.confrontationStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1.5 border-r border-slate-200 text-slate-800">${item.comparativoStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1.5 font-bold uppercase text-slate-900">${item.client || '-'}</td>
+                      .map((item) => {
+                        const wagonsVal = getEffectiveWagonsCount(item);
+                        return `
+                <tr class="hover:bg-slate-50 text-center font-mono text-[11px]">
+                  <td class="p-1 border-r border-slate-200 text-slate-700">${formatDateTimeBR(item.docArrivalTime) || '-'}</td>
+                  <td class="p-1 border-r border-slate-200 font-black text-slate-900 bg-amber-50">${item.trainCode}</td>
+                  <td class="p-1 border-r border-slate-200 font-black text-slate-900">${wagonsVal ?? '-'}</td>
+                  <td class="p-1 border-r border-slate-200 font-bold">${item.docStatus}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.dockingTime || '-'}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.conferenceStatus || 'NÃO REALIZADA'}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.typingStatus || 'NÃO REALIZADA'}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.confrontationStatus || 'NÃO REALIZADA'}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.comparativoStatus || 'NÃO REALIZADA'}</td>
+                  <td class="p-1 font-bold uppercase text-slate-900">${item.client || '-'}</td>
                 </tr>
-              `
-                      )
+              `;
+                      })
                       .join('')
               }
             </tbody>
@@ -268,40 +297,55 @@ function renderSingleReportHtml(
             </div>
             <span>PRODUTO: ${report.teagTrainProduct || report.teagProduct || 'AÇÚCAR'}</span>
           </div>
-          <table style="width:100%" class="w-full text-center border-collapse text-xs sm:text-sm font-sans">
+          <table style="width:100%; table-layout:fixed;" class="railway-print-table w-full text-center border-collapse text-xs font-sans">
+            <colgroup>
+              <col style="width:13%;" />
+              <col style="width:8%;" />
+              <col style="width:7%;" />
+              <col style="width:10%;" />
+              <col style="width:7%;" />
+              <col style="width:11%;" />
+              <col style="width:11%;" />
+              <col style="width:11%;" />
+              <col style="width:11%;" />
+              <col style="width:11%;" />
+            </colgroup>
             <thead>
-              <tr class="bg-sky-100 text-sky-950 font-mono text-[11px] sm:text-xs uppercase border-b border-sky-300">
-                <th class="p-1.5 border-r border-sky-200">Dt-Hr Link</th>
-                <th class="p-1.5 border-r border-sky-200">Trem</th>
-                <th class="p-1.5 border-r border-sky-200">Status Doc</th>
-                <th class="p-1.5 border-r border-sky-200">Encoste</th>
-                <th class="p-1.5 border-r border-sky-200">Conferência</th>
-                <th class="p-1.5 border-r border-sky-200">Digitação</th>
-                <th class="p-1.5 border-r border-sky-200">Confronto</th>
-                <th class="p-1.5 border-r border-sky-200">Comparativo</th>
-                <th class="p-1.5">Cliente</th>
+              <tr class="bg-sky-100 text-sky-950 font-mono text-[10px] uppercase border-b border-sky-300">
+                <th class="p-1 border-r border-sky-200">Dt-Hr Link</th>
+                <th class="p-1 border-r border-sky-200">Trem</th>
+                <th class="p-1 border-r border-sky-200">QTD Vagões</th>
+                <th class="p-1 border-r border-sky-200">Status Doc</th>
+                <th class="p-1 border-r border-sky-200">Encoste</th>
+                <th class="p-1 border-r border-sky-200">Conferência</th>
+                <th class="p-1 border-r border-sky-200">Digitação</th>
+                <th class="p-1 border-r border-sky-200">Confronto</th>
+                <th class="p-1 border-r border-sky-200">Comparativo</th>
+                <th class="p-1">Cliente</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200">
               ${
                 teagItems.length === 0
-                  ? `<tr><td colSpan="9" class="p-2 text-slate-500 italic">Nenhum trem registrado para o Terminal TEAG.</td></tr>`
+                  ? `<tr><td colSpan="10" class="p-2 text-slate-500 italic">Nenhum trem registrado para o Terminal TEAG.</td></tr>`
                   : teagItems
-                      .map(
-                        (item) => `
-                <tr class="hover:bg-slate-50 text-center font-mono text-xs sm:text-sm">
-                  <td class="p-1.5 border-r border-slate-200 text-slate-700">${formatDateTimeBR(item.docArrivalTime) || '-'}</td>
-                  <td class="p-1.5 border-r border-slate-200 font-black text-slate-900 bg-amber-50">${item.trainCode}</td>
-                  <td class="p-1.5 border-r border-slate-200 font-bold">${item.docStatus}</td>
-                  <td class="p-1.5 border-r border-slate-200 text-slate-800">${item.dockingTime || '-'}</td>
-                  <td class="p-1.5 border-r border-slate-200 text-slate-800">${item.conferenceStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1.5 border-r border-slate-200 text-slate-800">${item.typingStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1.5 border-r border-slate-200 text-slate-800">${item.confrontationStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1.5 border-r border-slate-200 text-slate-800">${item.comparativoStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1.5 font-bold uppercase text-slate-900">${item.client || '-'}</td>
+                      .map((item) => {
+                        const wagonsVal = getEffectiveWagonsCount(item);
+                        return `
+                <tr class="hover:bg-slate-50 text-center font-mono text-[11px]">
+                  <td class="p-1 border-r border-slate-200 text-slate-700">${formatDateTimeBR(item.docArrivalTime) || '-'}</td>
+                  <td class="p-1 border-r border-slate-200 font-black text-slate-900 bg-amber-50">${item.trainCode}</td>
+                  <td class="p-1 border-r border-slate-200 font-black text-slate-900">${wagonsVal ?? '-'}</td>
+                  <td class="p-1 border-r border-slate-200 font-bold">${item.docStatus}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.dockingTime || '-'}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.conferenceStatus || 'NÃO REALIZADA'}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.typingStatus || 'NÃO REALIZADA'}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.confrontationStatus || 'NÃO REALIZADA'}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.comparativoStatus || 'NÃO REALIZADA'}</td>
+                  <td class="p-1 font-bold uppercase text-slate-900">${item.client || '-'}</td>
                 </tr>
-              `
-                      )
+              `;
+                      })
                       .join('')
               }
             </tbody>
@@ -548,6 +592,13 @@ export function openReportPdfPrintView(
         line-height: 1.35 !important;
         vertical-align: middle !important;
       }
+      .document-sheet.is-target-report .railway-print-table th,
+      .document-sheet.is-target-report .railway-print-table td {
+        padding: 3px 3px !important;
+        font-size: 10px !important;
+        line-height: 1.25 !important;
+        word-break: break-word !important;
+      }
     }
 
     .document-sheet {
@@ -622,6 +673,13 @@ export function openReportPdfPrintView(
       line-height: 1.35 !important;
       vertical-align: middle !important;
     }
+    body.pdf-export-mode .railway-print-table th,
+    body.pdf-export-mode .railway-print-table td {
+      padding: 4px 3px !important;
+      font-size: 10.5px !important;
+      line-height: 1.25 !important;
+      word-break: break-word !important;
+    }
     body.pdf-export-mode .no-print {
       display: none !important;
     }
@@ -674,18 +732,18 @@ export function openReportPdfPrintView(
       document.body.classList.add('print-measure-mode');
       targetSheet.classList.add('compact-sheet-rules');
 
-      // Altura segura imprimível compatível com A4 Paisagem (202mm ≈ 763px) e Carta Paisagem (207.9mm ≈ 785px)
-      // Usando 720px como teto garante 1 única folha sem cortes em qualquer impressora
+      // Altura e largura seguras imprimíveis compatíveis com A4 Paisagem e Carta Paisagem
       const maxPrintableHeightPx = 720;
+      const maxPrintableWidthPx = 1040;
       const measuredHeight = targetSheet.scrollHeight;
+      const measuredWidth = targetSheet.scrollWidth;
 
       targetSheet.classList.remove('compact-sheet-rules');
       document.body.classList.remove('print-measure-mode');
 
-      let zoom = 1;
-      if (measuredHeight > maxPrintableHeightPx) {
-        zoom = Math.max(0.22, Math.min(1, maxPrintableHeightPx / measuredHeight));
-      }
+      const heightZoom = measuredHeight > maxPrintableHeightPx ? maxPrintableHeightPx / measuredHeight : 1;
+      const widthZoom = measuredWidth > maxPrintableWidthPx ? maxPrintableWidthPx / measuredWidth : 1;
+      const zoom = Math.max(0.22, Math.min(1, heightZoom, widthZoom));
       targetSheet.style.setProperty('--print-zoom', zoom.toFixed(4));
       return prevZoom;
     }

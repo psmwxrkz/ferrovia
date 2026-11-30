@@ -4,7 +4,6 @@ import {
   Download,
   CalendarRange,
   CheckCircle2,
-  Search,
   Filter,
   RotateCcw,
   ChevronDown,
@@ -23,7 +22,6 @@ import {
   Loader2,
   ShieldCheck,
   History,
-  FolderArchive,
 } from 'lucide-react';
 import { useRailway } from '../context/RailwayContext';
 import { useAuth } from '../context/AuthContext';
@@ -57,7 +55,6 @@ import {
 import {
   subscribeToUserActionLogs,
   exportUserActionLogsExcel,
-  exportAllSystemLogsExcel,
   logUserAction,
 } from '../utils/auditLogger';
 
@@ -130,7 +127,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
   const { trains, shiftReports, operationalCycles, showToast } = useRailway();
   const { isSupervisor, department } = useAuth();
 
-  const [activeSubTab, setActiveSubTab] = useState<ReportSubTab>('comparativos');
+  const [activeSubTab, setActiveSubTab] = useState<ReportSubTab | null>(null);
 
   // Shared filters
   const [startDateFilter, setStartDateFilter] = useState<string>('');
@@ -141,7 +138,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
   const [cycleStatusFilter, setCycleStatusFilter] = useState<'TODOS' | 'FECHADOS' | 'ANDAMENTO'>('TODOS');
   const [logDeptFilter, setLogDeptFilter] = useState<'ALL' | 'supervisor' | 'assistente'>('ALL');
   const [logModuleFilter, setLogModuleFilter] = useState<'ALL' | AuditModule>('ALL');
-  const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Supervisor-only action logs stream
   const [userActionLogs, setUserActionLogs] = useState<UserActionLog[]>([]);
@@ -167,7 +163,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
     if (!isSupervisor) {
       setUserActionLogs([]);
       if (activeSubTab === 'logs_usuarios') {
-        setActiveSubTab('comparativos');
+        setActiveSubTab(null);
       }
       return;
     }
@@ -213,7 +209,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
     setCycleStatusFilter('TODOS');
     setLogDeptFilter('ALL');
     setLogModuleFilter('ALL');
-    setSearchQuery('');
     setCompPage(1);
     setCyclePage(1);
     setLogPage(1);
@@ -226,8 +221,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
       railroadFilter !== 'ALL' ||
       cycleStatusFilter !== 'TODOS' ||
       logDeptFilter !== 'ALL' ||
-      logModuleFilter !== 'ALL' ||
-      searchQuery.trim()
+      logModuleFilter !== 'ALL'
   );
 
   const buildFilterLabel = (): string => {
@@ -253,9 +247,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
     if (activeSubTab === 'logs_usuarios') {
       if (logDeptFilter !== 'ALL') parts.push(`Departamento: ${logDeptFilter.toUpperCase()}`);
       if (logModuleFilter !== 'ALL') parts.push(`Módulo: ${AUDIT_MODULE_LABELS[logModuleFilter]}`);
-    }
-    if (searchQuery.trim()) {
-      parts.push(`Busca: "${searchQuery.trim()}"`);
     }
     return parts.join(' | ');
   };
@@ -292,8 +283,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
   }, [allFinalizedTrains]);
 
   const filteredFinalizedTrains = useMemo<EnrichedFinalizedTrain[]>(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return allFinalizedTrains.filter(({ train, summary, dateIso, displayDate }) => {
+    return allFinalizedTrains.filter(({ train, summary, dateIso }) => {
       if (terminalFilter !== 'ALL' && summary.terminalUnit !== terminalFilter) return false;
       if (railroadFilter !== 'ALL' && (train.railroad || '').trim().toUpperCase() !== railroadFilter) {
         return false;
@@ -301,28 +291,9 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
       if (startDateFilter && dateIso && dateIso < startDateFilter) return false;
       if (endDateFilter && dateIso && dateIso > endDateFilter) return false;
       if ((startDateFilter || endDateFilter) && !dateIso) return false;
-
-      if (q) {
-        const haystack = [
-          train.trainCode,
-          train.railroad,
-          train.commodity,
-          train.client,
-          train.origin,
-          displayDate,
-          train.acceptanceTime,
-          summary.terminalUnit,
-          ...summary.uniqueClients,
-          ...summary.uniqueOrigins,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
       return true;
     });
-  }, [allFinalizedTrains, terminalFilter, railroadFilter, startDateFilter, endDateFilter, searchQuery]);
+  }, [allFinalizedTrains, terminalFilter, railroadFilter, startDateFilter, endDateFilter]);
 
   const compTotalPages = Math.max(1, Math.ceil(filteredFinalizedTrains.length / compPerPage));
   const safeCompPage = Math.min(compPage, compTotalPages);
@@ -336,28 +307,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
     return filteredFinalizedTrains.slice(start, start + compPerPage);
   }, [filteredFinalizedTrains, safeCompPage, compPerPage]);
 
-  const compKpis = useMemo(() => {
-    let wagons = 0;
-    let brutoOrig = 0;
-    let brutoTerm = 0;
-    let liqTerm = 0;
-    filteredFinalizedTrains.forEach(({ summary }) => {
-      wagons += summary.totalWagons;
-      brutoOrig += summary.totalBrutoOrigemKg;
-      brutoTerm += summary.totalBrutoTerminalKg;
-      liqTerm += summary.totalLiquidoTerminalKg;
-    });
-    const diffKg = brutoTerm > 0 && brutoOrig > 0 ? brutoTerm - brutoOrig : 0;
-    const diffPct = brutoOrig > 0 ? (diffKg / brutoOrig) * 100 : 0;
-    return {
-      count: filteredFinalizedTrains.length,
-      wagons,
-      liqTermTon: liqTerm / 1000,
-      diffKg,
-      diffPct,
-    };
-  }, [filteredFinalizedTrains]);
-
   const selectedFinalizedTrains = useMemo(
     () => filteredFinalizedTrains.filter((item) => selectedTrainIds[item.train.id]),
     [filteredFinalizedTrains, selectedTrainIds]
@@ -368,7 +317,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
   // =========================================================================
   const allCyclesWithAcceptances = useMemo<EnrichedCycleAcceptance[]>(() => {
     const groups = groupReportsByOperationalDay(shiftReports, operationalCycles);
-    const q = searchQuery.trim().toLowerCase();
 
     return groups
       .map((group) => {
@@ -381,26 +329,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
         const filteredLots = allLots.filter((lot) => {
           const unit = (lot.terminalUnit || 'TEG') === 'TEAG' ? 'TEAG' : 'TEG';
           if (terminalFilter !== 'ALL' && unit !== terminalFilter) return false;
-          if (q) {
-            const matchesCycle = group.opDateKey.toLowerCase().includes(q) || dateIso.includes(q);
-            if (matchesCycle) return true;
-            const hay = [
-              lot.trainCode,
-              lot.client,
-              lot.product,
-              lot.commodity,
-              lot.railroad,
-              lot.originName,
-              lot.cnpjTransbordo,
-              lot.date,
-              lot.acceptanceTime,
-              unit,
-            ]
-              .filter(Boolean)
-              .join(' ')
-              .toLowerCase();
-            return hay.includes(q);
-          }
           return true;
         });
 
@@ -425,7 +353,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
         };
       })
       .filter((cycle) => cycle.allLots.length > 0);
-  }, [shiftReports, operationalCycles, trains, terminalFilter, searchQuery]);
+  }, [shiftReports, operationalCycles, trains, terminalFilter]);
 
   const filteredCycles = useMemo<EnrichedCycleAcceptance[]>(() => {
     return allCyclesWithAcceptances.filter((cycle) => {
@@ -450,32 +378,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
     return filteredCycles.slice(start, start + cyclePerPage);
   }, [filteredCycles, safeCyclePage, cyclePerPage]);
 
-  const cycleKpis = useMemo(() => {
-    let totalLots = 0;
-    let tegLots = 0;
-    let tegWagons = 0;
-    let teagLots = 0;
-    let teagWagons = 0;
-
-    filteredCycles.forEach((c) => {
-      totalLots += c.filteredLots.length;
-      tegLots += c.tegLotsCount;
-      tegWagons += c.tegWagons;
-      teagLots += c.teagLotsCount;
-      teagWagons += c.teagWagons;
-    });
-
-    return {
-      cyclesCount: filteredCycles.length,
-      totalLots,
-      tegLots,
-      tegWagons,
-      teagLots,
-      teagWagons,
-      totalWagons: tegWagons + teagWagons,
-    };
-  }, [filteredCycles]);
-
   const selectedCycles = useMemo(
     () => filteredCycles.filter((c) => selectedCycleKeys[c.opDateKey]),
     [filteredCycles, selectedCycleKeys]
@@ -486,35 +388,15 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
   // =========================================================================
   const filteredActionLogs = useMemo<UserActionLog[]>(() => {
     if (!isSupervisor) return [];
-    const q = searchQuery.trim().toLowerCase();
 
     return userActionLogs.filter((log) => {
       if (startDateFilter && log.dateIso < startDateFilter) return false;
       if (endDateFilter && log.dateIso > endDateFilter) return false;
       if (logDeptFilter !== 'ALL' && log.department !== logDeptFilter) return false;
       if (logModuleFilter !== 'ALL' && log.module !== logModuleFilter) return false;
-
-      if (q) {
-        const hay = [
-          log.userName,
-          log.userEmail,
-          log.department,
-          log.module,
-          AUDIT_MODULE_LABELS[log.module],
-          log.action,
-          log.details,
-          log.targetId,
-          log.dateBR,
-          log.timeBR,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
       return true;
     });
-  }, [isSupervisor, userActionLogs, startDateFilter, endDateFilter, logDeptFilter, logModuleFilter, searchQuery]);
+  }, [isSupervisor, userActionLogs, startDateFilter, endDateFilter, logDeptFilter, logModuleFilter]);
 
   const logTotalPages = Math.max(1, Math.ceil(filteredActionLogs.length / logPerPage));
   const safeLogPage = Math.min(logPage, logTotalPages);
@@ -527,23 +409,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
     const start = (safeLogPage - 1) * logPerPage;
     return filteredActionLogs.slice(start, start + logPerPage);
   }, [filteredActionLogs, safeLogPage, logPerPage]);
-
-  const logKpis = useMemo(() => {
-    const uniqueUsers = new Set<string>();
-    let supervisorCount = 0;
-    let assistantCount = 0;
-    filteredActionLogs.forEach((l) => {
-      if (l.userEmail || l.userUid) uniqueUsers.add(l.userEmail || l.userUid);
-      if (l.department === 'supervisor') supervisorCount++;
-      else assistantCount++;
-    });
-    return {
-      total: filteredActionLogs.length,
-      uniqueUsers: uniqueUsers.size,
-      supervisorCount,
-      assistantCount,
-    };
-  }, [filteredActionLogs]);
 
   // =========================================================================
   // HANDLERS DE EXPORTAÇÃO
@@ -714,46 +579,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
     }
   };
 
-  const handleExportAllSystemLogs = async () => {
-    if (!isSupervisor) {
-      showToast('Acesso restrito: somente o perfil Supervisor pode extrair todos os logs.', 'error');
-      return;
-    }
-
-    setExportingKey('logs-all');
-    try {
-      const cyclePayload: ConsolidatedCycleAcceptanceInput[] = filteredCycles.map((c) => ({
-        opDateKey: c.opDateKey,
-        isCompleted: c.isCompleted,
-        reportsCount: c.reportsCount,
-        shiftsRegistered: c.shiftsRegistered,
-        lots: c.filteredLots,
-      }));
-
-      const ok = await exportAllSystemLogsExcel({
-        logs: filteredActionLogs,
-        finalizedTrains: filteredFinalizedTrains.map((x) => x.train),
-        cycleAcceptances: cyclePayload,
-        filterLabel: buildFilterLabel(),
-        requesterDepartment: department,
-      });
-      if (ok) {
-        logUserAction(
-          'RELATORIOS',
-          'EXPORTAR_TODOS_LOGS',
-          `Pacote completo de logs extraído (${filteredActionLogs.length} ações, ${filteredFinalizedTrains.length} comparativos, ${cyclePayload.length} ciclos)`
-        );
-        showToast('Pacote completo com todos os logs do sistema exportado em Excel.', 'success');
-      } else {
-        showToast('Não há registros disponíveis para exportar no pacote completo.', 'warning');
-      }
-    } catch {
-      showToast('Erro ao gerar o pacote completo de logs.', 'error');
-    } finally {
-      setExportingKey(null);
-    }
-  };
-
   // Checkbox helpers
   const allVisibleCompSelected =
     paginatedFinalizedTrains.length > 0 &&
@@ -808,422 +633,282 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
               <h2 className="text-sm sm:text-base font-black text-white font-mono tracking-tight uppercase">
                 RELATÓRIOS E EXPORTAÇÕES
               </h2>
-              {isSupervisor && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px] font-mono font-bold uppercase">
-                  <ShieldCheck className="w-3 h-3" />
-                  Acesso Supervisor
-                </span>
-              )}
             </div>
             <p className="text-xs text-slate-300 mt-0.5">
               {isSupervisor
-                ? 'Exportação de comparativos finalizados, consolidado de aceites e auditoria completa de logs de ações.'
-                : 'Exportação de comparativos finalizados e consolidado de aceites de ciclos diários de relatórios de turno.'}
+                ? 'Exportação de comparativos finalizados, consolidado de aceites, logs de ações, etc.'
+                : 'Exportação de comparativos finalizados, consolidado de aceites de relatórios de turno, etc.'}
             </p>
           </div>
         </div>
 
-        {/* Resumo rápido + Botão Extrair Todos os Logs (Exclusivo Supervisor) */}
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="bg-white/10 border border-white/15 rounded-lg px-3 py-1.5 text-right">
-            <div className="text-[10px] font-mono uppercase text-cyan-200 tracking-wider">
-              Comparativos
-            </div>
-            <div className="text-base font-black font-mono text-white leading-tight">
-              {allFinalizedTrains.length}
-            </div>
-          </div>
-          <div className="bg-white/10 border border-white/15 rounded-lg px-3 py-1.5 text-right">
-            <div className="text-[10px] font-mono uppercase text-cyan-200 tracking-wider">
-              Ciclos c/ Aceite
-            </div>
-            <div className="text-base font-black font-mono text-white leading-tight">
-              {allCyclesWithAcceptances.length}
-            </div>
-          </div>
+      </div>
 
+      {/* Área Principal de Extração — ajustada aos botões e expandida ao selecionar */}
+      <div className="bg-white border border-slate-300 rounded-xl shadow-2xs overflow-hidden">
+        <div
+          className={`flex flex-wrap items-center gap-2.5 p-3.5 ${
+            activeSubTab ? 'border-b border-slate-200 bg-slate-50/70' : ''
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() =>
+              setActiveSubTab((prev) => (prev === 'comparativos' ? null : 'comparativos'))
+            }
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-mono font-bold uppercase tracking-tight border transition-all cursor-pointer whitespace-nowrap ${
+              activeSubTab === 'comparativos'
+                ? 'bg-[#08213D] text-white border-[#08213D] shadow-xs'
+                : 'bg-white text-[#08213D] border-slate-300 hover:border-[#009698] hover:bg-slate-50'
+            }`}
+          >
+            <Scale
+              className={`w-4 h-4 shrink-0 ${
+                activeSubTab === 'comparativos' ? 'text-cyan-300' : 'text-[#009698]'
+              }`}
+            />
+            <span>Extrair Comparativos Finalizados</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setActiveSubTab((prev) => (prev === 'aceites_ciclos' ? null : 'aceites_ciclos'))
+            }
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-mono font-bold uppercase tracking-tight border transition-all cursor-pointer whitespace-nowrap ${
+              activeSubTab === 'aceites_ciclos'
+                ? 'bg-[#0284C7] text-white border-[#0284C7] shadow-xs'
+                : 'bg-white text-[#08213D] border-slate-300 hover:border-[#0284C7] hover:bg-slate-50'
+            }`}
+          >
+            <CalendarRange
+              className={`w-4 h-4 shrink-0 ${
+                activeSubTab === 'aceites_ciclos' ? 'text-white' : 'text-[#0284C7]'
+              }`}
+            />
+            <span>Extrair Consolidado de Aceites</span>
+          </button>
+
+          {/* Botão Exclusivo para Supervisor */}
           {isSupervisor && (
             <button
               type="button"
-              disabled={exportingKey === 'logs-all'}
-              onClick={handleExportAllSystemLogs}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-[#009698] hover:bg-[#00b0b3] disabled:bg-slate-600 text-white text-xs font-mono font-black uppercase rounded-lg shadow-sm transition-all cursor-pointer"
-              title="Extrair pacote completo com Logs de Ações, Comparativos Finalizados e Aceites (Supervisor)"
+              onClick={() =>
+                setActiveSubTab((prev) => (prev === 'logs_usuarios' ? null : 'logs_usuarios'))
+              }
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-mono font-bold uppercase tracking-tight border transition-all cursor-pointer whitespace-nowrap ${
+                activeSubTab === 'logs_usuarios'
+                  ? 'bg-[#08213D] text-white border-[#08213D] shadow-xs'
+                  : 'bg-white text-[#08213D] border-slate-300 hover:border-[#08213D] hover:bg-slate-50'
+              }`}
             >
-              {exportingKey === 'logs-all' ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <FolderArchive className="w-4 h-4" />
-              )}
-              <span>Extrair Todos os Logs</span>
+              <History
+                className={`w-4 h-4 shrink-0 ${
+                  activeSubTab === 'logs_usuarios' ? 'text-cyan-300' : 'text-[#08213D]'
+                }`}
+              />
+              <span>Log de Ações de Usuários</span>
             </button>
           )}
         </div>
-      </div>
 
-      {/* Navegação Interna dos Módulos de Exportação */}
-      <div className="bg-white border border-slate-300 rounded-xl shadow-2xs overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 pt-2">
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('comparativos')}
-              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-mono font-bold uppercase tracking-tight border-b-2 transition-all cursor-pointer whitespace-nowrap rounded-t-lg ${
-                activeSubTab === 'comparativos'
-                  ? 'border-[#009698] bg-white text-[#08213D] shadow-2xs'
-                  : 'border-transparent text-slate-600 hover:text-[#08213D] hover:bg-slate-100/80'
-              }`}
-            >
-              <Scale className="w-4 h-4 text-[#009698] shrink-0" />
-              <span>Comparativos Finalizados</span>
-              <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
-                  activeSubTab === 'comparativos'
-                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                    : 'bg-slate-200 text-slate-700'
-                }`}
-              >
-                {filteredFinalizedTrains.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('aceites_ciclos')}
-              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-mono font-bold uppercase tracking-tight border-b-2 transition-all cursor-pointer whitespace-nowrap rounded-t-lg ${
-                activeSubTab === 'aceites_ciclos'
-                  ? 'border-[#009698] bg-white text-[#08213D] shadow-2xs'
-                  : 'border-transparent text-slate-600 hover:text-[#08213D] hover:bg-slate-100/80'
-              }`}
-            >
-              <CalendarRange className="w-4 h-4 text-[#0284C7] shrink-0" />
-              <span>Consolidado de Aceites (Ciclos Diários)</span>
-              <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
-                  activeSubTab === 'aceites_ciclos'
-                    ? 'bg-sky-100 text-sky-800 border border-sky-300'
-                    : 'bg-slate-200 text-slate-700'
-                }`}
-              >
-                {filteredCycles.length}
-              </span>
-            </button>
-
-            {/* Aba Exclusiva para Supervisor */}
-            {isSupervisor && (
-              <button
-                type="button"
-                onClick={() => setActiveSubTab('logs_usuarios')}
-                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-mono font-bold uppercase tracking-tight border-b-2 transition-all cursor-pointer whitespace-nowrap rounded-t-lg ${
-                  activeSubTab === 'logs_usuarios'
-                    ? 'border-[#08213D] bg-white text-[#08213D] shadow-2xs'
-                    : 'border-transparent text-slate-600 hover:text-[#08213D] hover:bg-slate-100/80'
-                }`}
-              >
-                <History className="w-4 h-4 text-[#08213D] shrink-0" />
-                <span>Logs de Ações de Usuários</span>
-                <span
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
-                    activeSubTab === 'logs_usuarios'
-                      ? 'bg-[#08213D] text-cyan-200'
-                      : 'bg-slate-200 text-slate-700'
-                  }`}
-                >
-                  {filteredActionLogs.length}
+        {/* Barra de Filtros Simplificada — exibida apenas ao selecionar um relatório */}
+        {activeSubTab && (
+          <div className="p-3.5 bg-slate-50/60 border-b border-slate-200 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] font-mono font-bold text-slate-600 uppercase flex items-center gap-1 mr-1">
+                  <Filter className="w-3.5 h-3.5 text-[#009698]" />
+                  Período:
                 </span>
-              </button>
-            )}
-          </div>
-        </div>
+                {(
+                  [
+                    { id: 'TODOS', label: 'Todos' },
+                    { id: 'HOJE', label: 'Hoje' },
+                    { id: '7D', label: '7 dias' },
+                    { id: '30D', label: '30 dias' },
+                    { id: 'MES', label: 'Este mês' },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyQuickPeriod(p.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-mono font-bold transition-all cursor-pointer border ${
+                      activeQuickPeriod === p.id
+                        ? 'bg-[#08213D] text-white border-[#08213D]'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
 
-        {/* Barra de Filtros Padronizada */}
-        <div className="p-3.5 bg-slate-50/60 border-b border-slate-200 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] font-mono font-bold text-slate-600 uppercase flex items-center gap-1 mr-1">
-                <Filter className="w-3.5 h-3.5 text-[#009698]" />
-                Período:
-              </span>
-              {(
-                [
-                  { id: 'TODOS', label: 'Todos' },
-                  { id: 'HOJE', label: 'Hoje' },
-                  { id: '7D', label: '7 dias' },
-                  { id: '30D', label: '30 dias' },
-                  { id: 'MES', label: 'Este mês' },
-                ] as const
-              ).map((p) => (
+              {hasActiveFilters && (
                 <button
-                  key={p.id}
                   type="button"
-                  onClick={() => applyQuickPeriod(p.id)}
-                  className={`px-2.5 py-1 rounded text-[11px] font-mono font-bold transition-all cursor-pointer border ${
-                    activeQuickPeriod === p.id
-                      ? 'bg-[#08213D] text-white border-[#08213D]'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                  }`}
+                  onClick={clearFilters}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-mono font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer"
                 >
-                  {p.label}
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Limpar Filtros
                 </button>
-              ))}
+              )}
             </div>
 
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-mono font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Limpar Filtros
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
-            {/* Data Inicial */}
-            <div className="lg:col-span-2">
-              <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
-                Data Inicial
-              </label>
-              <input
-                type="date"
-                value={startDateFilter}
-                onChange={(e) => {
-                  setStartDateFilter(e.target.value);
-                  setActiveQuickPeriod('CUSTOM');
-                  setCompPage(1);
-                  setCyclePage(1);
-                  setLogPage(1);
-                }}
-                className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:border-[#009698]"
-              />
-            </div>
-
-            {/* Data Final */}
-            <div className="lg:col-span-2">
-              <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
-                Data Final
-              </label>
-              <input
-                type="date"
-                value={endDateFilter}
-                onChange={(e) => {
-                  setEndDateFilter(e.target.value);
-                  setActiveQuickPeriod('CUSTOM');
-                  setCompPage(1);
-                  setCyclePage(1);
-                  setLogPage(1);
-                }}
-                className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:border-[#009698]"
-              />
-            </div>
-
-            {/* Filtros específicos da aba */}
-            {activeSubTab === 'logs_usuarios' && isSupervisor ? (
-              <>
-                <div className="lg:col-span-2">
-                  <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
-                    Departamento
-                  </label>
-                  <select
-                    value={logDeptFilter}
-                    onChange={(e) => {
-                      setLogDeptFilter(e.target.value as 'ALL' | 'supervisor' | 'assistente');
-                      setLogPage(1);
-                    }}
-                    className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#009698]"
-                  >
-                    <option value="ALL">Todos</option>
-                    <option value="supervisor">Supervisor</option>
-                    <option value="assistente">Assistente</option>
-                  </select>
-                </div>
-
-                <div className="lg:col-span-2">
-                  <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
-                    Módulo
-                  </label>
-                  <select
-                    value={logModuleFilter}
-                    onChange={(e) => {
-                      setLogModuleFilter(e.target.value as 'ALL' | AuditModule);
-                      setLogPage(1);
-                    }}
-                    className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#009698]"
-                  >
-                    <option value="ALL">Todos Módulos</option>
-                    {(Object.keys(AUDIT_MODULE_LABELS) as AuditModule[]).map((mod) => (
-                      <option key={mod} value={mod}>
-                        {AUDIT_MODULE_LABELS[mod]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="lg:col-span-2">
-                  <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
-                    Terminal
-                  </label>
-                  <select
-                    value={terminalFilter}
-                    onChange={(e) => {
-                      setTerminalFilter(e.target.value as 'ALL' | 'TEG' | 'TEAG');
-                      setCompPage(1);
-                      setCyclePage(1);
-                    }}
-                    className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#009698]"
-                  >
-                    <option value="ALL">Todos (TEG + TEAG)</option>
-                    <option value="TEG">TEG (Laranja)</option>
-                    <option value="TEAG">TEAG (Azul)</option>
-                  </select>
-                </div>
-
-                {activeSubTab === 'comparativos' ? (
-                  <div className="lg:col-span-2">
-                    <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
-                      Ferrovia
-                    </label>
-                    <select
-                      value={railroadFilter}
-                      onChange={(e) => {
-                        setRailroadFilter(e.target.value);
-                        setCompPage(1);
-                      }}
-                      className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#009698]"
-                    >
-                      <option value="ALL">Todas Ferrovias</option>
-                      {availableRailroads.map((rr) => (
-                        <option key={rr} value={rr}>
-                          {rr}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <div className="lg:col-span-2">
-                    <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
-                      Status do Ciclo
-                    </label>
-                    <select
-                      value={cycleStatusFilter}
-                      onChange={(e) => {
-                        setCycleStatusFilter(e.target.value as 'TODOS' | 'FECHADOS' | 'ANDAMENTO');
-                        setCyclePage(1);
-                      }}
-                      className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#009698]"
-                    >
-                      <option value="TODOS">Todos os Ciclos</option>
-                      <option value="FECHADOS">Fechados (01x07)</option>
-                      <option value="ANDAMENTO">Em Andamento</option>
-                    </select>
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* Busca */}
-            <div className="lg:col-span-4">
-              <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
-                Busca Rápida
-              </label>
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {/* Data Inicial */}
+              <div>
+                <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
+                  Data Inicial
+                </label>
                 <input
-                  type="text"
-                  value={searchQuery}
+                  type="date"
+                  value={startDateFilter}
                   onChange={(e) => {
-                    setSearchQuery(e.target.value);
+                    setStartDateFilter(e.target.value);
+                    setActiveQuickPeriod('CUSTOM');
                     setCompPage(1);
                     setCyclePage(1);
                     setLogPage(1);
                   }}
-                  placeholder={
-                    activeSubTab === 'comparativos'
-                      ? 'Prefixo, cliente, produto, origem...'
-                      : activeSubTab === 'aceites_ciclos'
-                      ? 'Data do ciclo, prefixo, cliente, origem, CNPJ...'
-                      : 'Usuário, e-mail, ação, detalhes, prefixo...'
-                  }
-                  className="w-full h-9 pl-8 pr-3 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#009698]"
+                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:border-[#009698]"
                 />
               </div>
+
+              {/* Data Final */}
+              <div>
+                <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
+                  Data Final
+                </label>
+                <input
+                  type="date"
+                  value={endDateFilter}
+                  onChange={(e) => {
+                    setEndDateFilter(e.target.value);
+                    setActiveQuickPeriod('CUSTOM');
+                    setCompPage(1);
+                    setCyclePage(1);
+                    setLogPage(1);
+                  }}
+                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:border-[#009698]"
+                />
+              </div>
+
+              {/* Filtros específicos da opção selecionada */}
+              {activeSubTab === 'logs_usuarios' && isSupervisor ? (
+                <>
+                  <div>
+                    <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
+                      Departamento
+                    </label>
+                    <select
+                      value={logDeptFilter}
+                      onChange={(e) => {
+                        setLogDeptFilter(e.target.value as 'ALL' | 'supervisor' | 'assistente');
+                        setLogPage(1);
+                      }}
+                      className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#009698]"
+                    >
+                      <option value="ALL">Todos</option>
+                      <option value="supervisor">Supervisor</option>
+                      <option value="assistente">Assistente</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
+                      Módulo
+                    </label>
+                    <select
+                      value={logModuleFilter}
+                      onChange={(e) => {
+                        setLogModuleFilter(e.target.value as 'ALL' | AuditModule);
+                        setLogPage(1);
+                      }}
+                      className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#009698]"
+                    >
+                      <option value="ALL">Todos Módulos</option>
+                      {(Object.keys(AUDIT_MODULE_LABELS) as AuditModule[]).map((mod) => (
+                        <option key={mod} value={mod}>
+                          {AUDIT_MODULE_LABELS[mod]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
+                      Terminal
+                    </label>
+                    <select
+                      value={terminalFilter}
+                      onChange={(e) => {
+                        setTerminalFilter(e.target.value as 'ALL' | 'TEG' | 'TEAG');
+                        setCompPage(1);
+                        setCyclePage(1);
+                      }}
+                      className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#009698]"
+                    >
+                      <option value="ALL">Todos (TEG + TEAG)</option>
+                      <option value="TEG">TEG</option>
+                      <option value="TEAG">TEAG</option>
+                    </select>
+                  </div>
+
+                  {activeSubTab === 'comparativos' ? (
+                    <div>
+                      <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
+                        Ferrovia
+                      </label>
+                      <select
+                        value={railroadFilter}
+                        onChange={(e) => {
+                          setRailroadFilter(e.target.value);
+                          setCompPage(1);
+                        }}
+                        className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#009698]"
+                      >
+                        <option value="ALL">Todas Ferrovias</option>
+                        {availableRailroads.map((rr) => (
+                          <option key={rr} value={rr}>
+                            {rr}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
+                        Status do Ciclo
+                      </label>
+                      <select
+                        value={cycleStatusFilter}
+                        onChange={(e) => {
+                          setCycleStatusFilter(e.target.value as 'TODOS' | 'FECHADOS' | 'ANDAMENTO');
+                          setCyclePage(1);
+                        }}
+                        className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#009698]"
+                      >
+                        <option value="TODOS">Todos os Ciclos</option>
+                        <option value="FECHADOS">Fechados (01x07)</option>
+                      </select>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </div>
-        </div>
+        )}
 
         {/* ================================================================= */}
         {/* ABA 1: COMPARATIVOS FINALIZADOS                                   */}
         {/* ================================================================= */}
         {activeSubTab === 'comparativos' && (
           <div className="p-4 space-y-4">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-slate-500">
-                  Comparativos Finalizados
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-black font-mono text-[#08213D]">
-                    {compKpis.count}
-                  </span>
-                  <span className="text-[11px] text-emerald-700 font-bold">concluídos</span>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-slate-500">
-                  Total de Vagões
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-black font-mono text-[#08213D]">
-                    {compKpis.wagons.toLocaleString('pt-BR')}
-                  </span>
-                  <span className="text-[11px] text-slate-500 font-mono">unidades</span>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-slate-500">
-                  Peso Líquido Terminal
-                </div>
-                <div className="mt-1 flex items-baseline gap-1.5">
-                  <span className="text-xl font-black font-mono text-[#009698]">
-                    {compKpis.liqTermTon.toLocaleString('pt-BR', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </span>
-                  <span className="text-[11px] text-slate-500 font-mono font-bold">t</span>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-slate-500">
-                  Variação Bruto Acumulada
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span
-                    className={`text-xl font-black font-mono ${
-                      compKpis.diffKg < -500
-                        ? 'text-red-600'
-                        : compKpis.diffKg > 500
-                        ? 'text-blue-700'
-                        : 'text-emerald-700'
-                    }`}
-                  >
-                    {compKpis.diffKg > 0 ? '+' : ''}
-                    {compKpis.diffKg.toLocaleString('pt-BR')} kg
-                  </span>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    ({compKpis.diffPct > 0 ? '+' : ''}
-                    {compKpis.diffPct.toFixed(2)}%)
-                  </span>
-                </div>
-              </div>
-            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 bg-emerald-50/70 border border-emerald-200 rounded-lg p-3">
               <div className="flex items-center gap-2 text-xs text-slate-700">
@@ -1287,7 +972,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                 <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
                   {allFinalizedTrains.length === 0
                     ? 'Os comparativos aparecem aqui automaticamente assim que uma composição é concluída no Comparativo Digital.'
-                    : 'Ajuste o período, terminal ou termo de busca para visualizar outros comparativos finalizados.'}
+                    : 'Ajuste os filtros de período, terminal ou ferrovia para visualizar outros comparativos finalizados.'}
                 </p>
               </div>
             ) : (
@@ -1529,61 +1214,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
         {/* ================================================================= */}
         {activeSubTab === 'aceites_ciclos' && (
           <div className="p-4 space-y-4">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-slate-500">
-                  Ciclos Diários no Período
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-black font-mono text-[#08213D]">
-                    {cycleKpis.cyclesCount}
-                  </span>
-                  <span className="text-[11px] text-slate-500 font-mono">ciclos (07h–07h)</span>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-slate-500">
-                  Total de Aceites / Lotes
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-black font-mono text-[#009698]">
-                    {cycleKpis.totalLots}
-                  </span>
-                  <span className="text-[11px] text-slate-500 font-mono">
-                    ({cycleKpis.totalWagons.toLocaleString('pt-BR')} vagões)
-                  </span>
-                </div>
-              </div>
-
-              <div className="bg-orange-50/70 border border-orange-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-orange-800">
-                  Consolidado TEG
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-black font-mono text-[#E65100]">
-                    {cycleKpis.tegWagons.toLocaleString('pt-BR')}
-                  </span>
-                  <span className="text-[11px] font-mono text-orange-800 font-bold">
-                    vagões ({cycleKpis.tegLots} lotes)
-                  </span>
-                </div>
-              </div>
-
-              <div className="bg-sky-50/70 border border-sky-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-sky-800">
-                  Consolidado TEAG
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-black font-mono text-[#0284C7]">
-                    {cycleKpis.teagWagons.toLocaleString('pt-BR')}
-                  </span>
-                  <span className="text-[11px] font-mono text-sky-800 font-bold">
-                    vagões ({cycleKpis.teagLots} lotes)
-                  </span>
-                </div>
-              </div>
-            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 bg-sky-50/70 border border-sky-200 rounded-lg p-3">
               <div className="flex items-center gap-2 text-xs text-slate-700">
@@ -1597,7 +1227,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                   <span>
                     Consolidado incluirá os{' '}
                     <strong className="font-mono text-sky-950">{filteredCycles.length}</strong>{' '}
-                    ciclo(s) filtrado(s) com aceites deduplicados por turno e horários sincronizados com o Comparativo.
+                    ciclo(s) filtrado(s) com aceites por turno e horários sincronizados com o comparativo.
                   </span>
                 )}
               </div>
@@ -1641,7 +1271,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                 <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
                   {allCyclesWithAcceptances.length === 0
                     ? 'Registre lotes de aceite nos relatórios de turno para gerar o consolidado diário por ciclo operacional.'
-                    : 'Ajuste os filtros de período, terminal, status ou busca para exibir os ciclos disponíveis.'}
+                    : 'Ajuste os filtros de período, terminal ou status do ciclo para exibir os ciclos disponíveis.'}
                 </p>
                 {allCyclesWithAcceptances.length === 0 && onNavigateToShiftReport && (
                   <button
@@ -1967,53 +1597,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
         {/* ================================================================= */}
         {activeSubTab === 'logs_usuarios' && isSupervisor && (
           <div className="p-4 space-y-4">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-slate-500">
-                  Ações Registradas
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-black font-mono text-[#08213D]">
-                    {logKpis.total}
-                  </span>
-                  <span className="text-[11px] text-slate-500 font-mono">eventos</span>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-slate-500">
-                  Usuários no Período
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-black font-mono text-[#009698]">
-                    {logKpis.uniqueUsers}
-                  </span>
-                  <span className="text-[11px] text-slate-500 font-mono">ativos</span>
-                </div>
-              </div>
-
-              <div className="bg-cyan-50/70 border border-cyan-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-[#08213D]">
-                  Ações de Supervisores
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-black font-mono text-[#0369A1]">
-                    {logKpis.supervisorCount}
-                  </span>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <div className="text-[10px] font-mono font-bold uppercase text-slate-600">
-                  Ações de Assistentes
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-black font-mono text-slate-700">
-                    {logKpis.assistantCount}
-                  </span>
-                </div>
-              </div>
-            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-100 border border-slate-300 rounded-lg p-3">
               <div className="flex items-center gap-2 text-xs text-slate-700">

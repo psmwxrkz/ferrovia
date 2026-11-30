@@ -174,7 +174,7 @@ export const LoginScreen: React.FC = () => {
               Acesso do Usuário
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Entre com o e-mail e senha cadastrados no Firebase.
+              Entre com o e-mail e senha.
             </p>
           </div>
 
@@ -255,14 +255,6 @@ export const LoginScreen: React.FC = () => {
               </>
             )}
           </button>
-
-          <div className="pt-3 border-t border-slate-200 flex items-center gap-2 text-[11px] text-slate-500">
-            <ShieldCheck className="w-4 h-4 text-[#009698] shrink-0" />
-            <span>
-              Perfis validados automaticamente no banco: <strong>Supervisor</strong> e{' '}
-              <strong>Assistente</strong>.
-            </span>
-          </div>
         </form>
       </div>
 
