@@ -73,9 +73,9 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
   // Fields for CACO mode
   const [cacoTerminal, setCacoTerminal] = useState<'TEG' | 'TEAG' | ''>('');
   const [cacoTrainCode, setCacoTrainCode] = useState<string>('');
-  const [cacoRailroad, setCacoRailroad] = useState<string>('RUMO');
-  const [cacoCommodity, setCacoCommodity] = useState<string>('Soja em Grãos');
-  const [cacoWagonsCount, setCacoWagonsCount] = useState<number>(10);
+  const [cacoRailroad, setCacoRailroad] = useState<string>('');
+  const [cacoCommodity, setCacoCommodity] = useState<string>('');
+  const [cacoWagonsCount, setCacoWagonsCount] = useState<string>('');
 
   // Common Aceite fields
   const [aceiteDate, setAceiteDate] = useState<string>('');
@@ -304,10 +304,10 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
     setAceiteDate('');
     setAceiteTime('');
     setCacoTerminal('');
-    setCacoTrainCode(`CACO-${Math.floor(1000 + Math.random() * 9000)}`);
-    setCacoRailroad('RUMO');
-    setCacoCommodity('Soja em Grãos');
-    setCacoWagonsCount(10);
+    setCacoTrainCode('');
+    setCacoRailroad('');
+    setCacoCommodity('');
+    setCacoWagonsCount('');
     setAceiteCompConfirmed(false);
   };
 
@@ -315,6 +315,11 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
     setIsAceiteModalOpen(true);
     setAceiteType('TREM');
     setAceiteSubmittedAttempt(false);
+    setCacoTerminal('');
+    setCacoTrainCode('');
+    setCacoRailroad('');
+    setCacoCommodity('');
+    setCacoWagonsCount('');
 
     const docEval = evaluateDocStatus(train);
     const terminalUnit =
@@ -1267,10 +1272,17 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setAceiteType('CACO');
-                  setCacoTerminal('');
-                  if (!cacoTrainCode) setCacoTrainCode('CACO-01');
-                  setAceiteDate(getTodayDateBr());
+                  if (aceiteType !== 'CACO') {
+                    setAceiteType('CACO');
+                    setCacoTerminal('');
+                    setCacoTrainCode('');
+                    setCacoRailroad('');
+                    setCacoCommodity('');
+                    setCacoWagonsCount('');
+                    setAceiteDate(getTodayDateBr());
+                    setAceiteTime('');
+                    setAceiteSubmittedAttempt(false);
+                  }
                 }}
                 className={`py-2 px-3 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer uppercase ${
                   aceiteType === 'CACO'
@@ -1508,9 +1520,6 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                               type="button"
                               onClick={() => {
                                 setCacoTerminal('TEG');
-                                if (!cacoTrainCode || cacoTrainCode.startsWith('CACO-')) {
-                                  setCacoTrainCode('CACO-TEG');
-                                }
                               }}
                               className={`py-1.5 px-2 rounded-lg border text-center cursor-pointer transition-all ${
                                 isTeg
@@ -1524,9 +1533,6 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                               type="button"
                               onClick={() => {
                                 setCacoTerminal('TEAG');
-                                if (!cacoTrainCode || cacoTrainCode.startsWith('CACO-')) {
-                                  setCacoTrainCode('CACO-TEAG');
-                                }
                               }}
                               className={`py-1.5 px-2 rounded-lg border text-center cursor-pointer transition-all ${
                                 isTeag
@@ -1550,7 +1556,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                             type="text"
                             value={cacoTrainCode}
                             onChange={(e) => setCacoTrainCode(e.target.value.toUpperCase())}
-                            placeholder="Ex: CACO-01 ou CACO-TEG"
+                            placeholder=""
                             className={`w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-900 font-mono font-bold text-xs uppercase focus:outline-none focus:ring-2 ${focusRing}`}
                           />
                           {!cacoTrainCode.trim() && aceiteSubmittedAttempt && (
@@ -1562,46 +1568,59 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                       <div className="grid grid-cols-3 gap-2">
                         <div>
                           <label className="block text-slate-700 font-extrabold mb-1 uppercase tracking-wider text-[10px]">
-                            Ferrovia:
+                            Ferrovia <span className="text-rose-600">*</span>:
                           </label>
                           <select
                             value={cacoRailroad}
                             onChange={(e) => setCacoRailroad(e.target.value)}
                             className={`w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-900 font-mono font-bold text-xs focus:outline-none focus:ring-2 ${focusRing}`}
                           >
+                            <option value="" disabled hidden></option>
                             <option value="RUMO">RUMO</option>
                             <option value="VLI">VLI</option>
                             <option value="MRS">MRS</option>
                           </select>
+                          {!cacoRailroad && aceiteSubmittedAttempt && (
+                            <span className="text-[10px] text-rose-600 font-semibold mt-0.5 block">Selecione a ferrovia</span>
+                          )}
                         </div>
 
                         <div>
                           <label className="block text-slate-700 font-extrabold mb-1 uppercase tracking-wider text-[10px]">
-                            Mercadoria:
+                            Mercadoria <span className="text-rose-600">*</span>:
                           </label>
                           <select
                             value={cacoCommodity}
                             onChange={(e) => setCacoCommodity(e.target.value)}
                             className={`w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-900 font-mono font-bold text-xs focus:outline-none focus:ring-2 ${focusRing}`}
                           >
+                            <option value="" disabled hidden></option>
                             <option value="Soja em Grãos">Soja em Grãos</option>
                             <option value="Açúcar VHP">Açúcar VHP</option>
                             <option value="Milho em Grãos">Milho em Grãos</option>
                           </select>
+                          {!cacoCommodity && aceiteSubmittedAttempt && (
+                            <span className="text-[10px] text-rose-600 font-semibold mt-0.5 block">Selecione a mercadoria</span>
+                          )}
                         </div>
 
                         <div>
                           <label className="block text-slate-700 font-extrabold mb-1 uppercase tracking-wider text-[10px]">
-                            Qtd Vagões:
+                            Qtd Vagões <span className="text-rose-600">*</span>:
                           </label>
                           <input
-                            type="number"
-                            min={1}
-                            max={120}
+                            type="text"
+                            inputMode="numeric"
                             value={cacoWagonsCount}
-                            onChange={(e) => setCacoWagonsCount(Number(e.target.value) || 1)}
+                            onChange={(e) => {
+                              const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+                              setCacoWagonsCount(digits);
+                            }}
                             className={`w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-900 font-mono font-bold text-xs focus:outline-none focus:ring-2 ${focusRing}`}
                           />
+                          {(!cacoWagonsCount || parseInt(cacoWagonsCount, 10) <= 0) && aceiteSubmittedAttempt && (
+                            <span className="text-[10px] text-rose-600 font-semibold mt-0.5 block">Informe a qtd</span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1684,10 +1703,16 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
 
               {(() => {
                 const selTrain = selectedTrainId ? antecipacao.find((t) => t.id === selectedTrainId) : null;
+                const parsedCacoWagons = parseInt(cacoWagonsCount, 10);
                 const isTrainValid =
                   aceiteType === 'TREM'
                     ? Boolean(selTrain)
-                    : Boolean(cacoTerminal) && Boolean(cacoTrainCode.trim()) && cacoWagonsCount > 0;
+                    : Boolean(cacoTerminal) &&
+                      Boolean(cacoTrainCode.trim()) &&
+                      Boolean(cacoRailroad) &&
+                      Boolean(cacoCommodity) &&
+                      !isNaN(parsedCacoWagons) &&
+                      parsedCacoWagons > 0;
                 const hasValidDate = Boolean(aceiteDate && aceiteDate.trim().length === 10);
                 const hasValidTime = Boolean(aceiteTime && aceiteTime.trim().length === 5 && isValidTimeHHMM(aceiteTime.trim()));
 
@@ -1703,8 +1728,8 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                         executeAceiteAction(() => {
                           const newTrainId = acceptCacoForecast({
                             terminalUnit: (cacoTerminal || 'TEG') as 'TEG' | 'TEAG',
-                            trainCode: cacoTrainCode.trim() || `CACO-${cacoTerminal || '01'}`,
-                            wagonsCount: cacoWagonsCount,
+                            trainCode: cacoTrainCode.trim(),
+                            wagonsCount: Math.min(120, Math.max(1, parsedCacoWagons)),
                             commodity: cacoCommodity,
                             railroad: cacoRailroad,
                             acceptanceDate: aceiteDate,
