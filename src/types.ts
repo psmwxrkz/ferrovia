@@ -7,7 +7,7 @@ export type TrainStatus = 'EM_VIAGEM' | 'EM_PATIO' | 'EM_DESCARGA' | 'CONCLUIDO'
 export type InspectionStatus = 'OK' | 'APARTADO' | 'VANDALISMO' | 'AVARIA' | 'RODA_QUEBRADA' | 'SEM_LACRE' | 'TRANSBORDO';
 
 export type ShiftHorario = '07x13' | '13x19' | '19x01' | '01x07';
-export type ShiftLetter = 'A' | 'B' | 'C' | 'D' | 'E';
+export type ShiftLetter = 'A' | 'B' | 'C' | 'D' | 'E' | '';
 export type DocStatusShift = 'S/DOC' | 'ANTECIPAÇÃO' | 'ACEITE';
 export type StatusSimNao = 'REALIZADA' | 'EM ANDAMENTO' | 'NÃO REALIZADA';
 
