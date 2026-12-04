@@ -1026,28 +1026,14 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                     {/* Header Banner do Espelho do Relatório Formalizado */}
                     <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white rounded-lg p-3 px-4 border border-slate-700 shadow-sm flex flex-wrap items-center justify-between gap-3 font-mono">
                       {/* Left: TEG & TEAG Pure White Logos directly on dark background */}
-                      <div className="flex items-center gap-3 pr-3 border-r border-slate-700/80 shrink-0">
-                        {/* TEG Logo */}
-                        <div className="flex items-center justify-center">
-                          <svg viewBox="0 0 160 130" width="52" height="42" className="h-10 w-auto" style={{ width: '52px', height: '42px', display: 'inline-block' }} fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M 15 48 C 30 15, 95 12, 105 48 C 85 28, 45 30, 15 48 Z" fill="#FFFFFF"/>
-                            <path d="M 55 58 C 105 22, 180 28, 190 92 C 150 80, 95 70, 55 58 Z" fill="#FFFFFF"/>
-                            <text x="80" y="122" fill="#FFFFFF" textAnchor="middle" fontFamily="'Arial Black', 'Trebuchet MS', sans-serif" fontWeight="900" fontSize="34" letterSpacing="2">TEG</text>
-                          </svg>
-                        </div>
-
-                        <div className="h-8 w-px bg-slate-700/80"></div>
-
-                        {/* TEAG Logo */}
-                        <div className="flex items-center justify-center">
-                          <svg viewBox="0 0 160 130" width="52" height="42" className="h-10 w-auto" style={{ width: '52px', height: '42px', display: 'inline-block' }} fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M 90 50 C 85 24, 98 12, 102 4 C 98 18, 92 32, 96 48 Z" fill="#FFFFFF"/>
-                            <path d="M 25 28 L 135 58 C 150 63, 155 78, 140 90 C 120 100, 60 73, 25 28 Z" fill="#FFFFFF"/>
-                            <rect x="52" y="36" width="14" height="9" rx="1" transform="rotate(12 59 40)" fill="#0f172a"/>
-                            <rect x="94" y="52" width="14" height="9" rx="1" transform="rotate(12 101 56)" fill="#0f172a"/>
-                            <text x="80" y="124" fill="#FFFFFF" textAnchor="middle" fontFamily="'Arial Black', 'Trebuchet MS', sans-serif" fontWeight="900" fontSize="32" letterSpacing="2">TEAG</text>
-                          </svg>
-                        </div>
+                      <div className="flex items-center pr-3 border-r border-slate-700/80 shrink-0">
+                        <img
+                          src={`${import.meta.env.BASE_URL}teg-teag-branco.png`}
+                          alt="Logos TEG e TEAG"
+                          width={122}
+                          height={44}
+                          className="h-11 w-auto object-contain"
+                        />
                       </div>
 
                       {/* Title Center */}
