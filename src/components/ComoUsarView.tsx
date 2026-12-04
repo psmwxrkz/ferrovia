@@ -44,9 +44,9 @@ const MODULOS_GUIA: ModuleGuide[] = [
           'Na parte superior, verifique rapidamente quantos trens estão em descarga, as previsões ativas e os volumes registrados no ciclo operacional.',
       },
       {
-        title: 'Consultar os cards de TEG e TEAG',
+        title: 'Consultar os status dos terminais TEG e TEAG',
         description:
-          'Acompanhe o andamento de descarga de cada composição por terminal e clique diretamente no trem desejado para abrir a listagem sequencial ou o comparativo digital.',
+          'Acompanhe o andamento de descarga de cada composição por terminal e clique diretamente no trem desejado para abrir o comparativo digital.',
       },
       {
         title: 'Acessar o relatório de turno rapidamente',
@@ -58,55 +58,83 @@ const MODULOS_GUIA: ModuleGuide[] = [
   {
     id: 'gestao',
     name: 'Gestão Ferroviária',
-    shortDesc: 'Controle de previsões, aceites e comparativo digital',
+    shortDesc: 'Controle de previsões, aceites, cacos e comparativo digital',
     overview:
-      'Módulo principal da operação ferroviária para cadastrar previsões, acompanhar composições em aceite/descarga, importar arquivos da balança dinâmica e realizar o comparativo de vagões.',
+      'Módulo principal da operação ferroviária para acompanhar composições em antecipação, descarga e finalizadas, formalizar o Comparativo Digital, importar pesos da balança dinâmica e registrar aceites (inclusive de cacos) de forma integrada ao Relatório de Turno.',
     steps: [
       {
         title: 'Cadastrar ou localizar uma composição',
         description:
-          'Registre novos trens previstos informando prefixo, terminal (TEG ou TEAG), ferrovia, cliente e quantidade de vagões, ou utilize os filtros para localizar um trem existente.',
+          'Para registrar novos trens na Gestão Ferroviária, insira uma nova linha de trem no Relatório de Turno em andamento do seu expediente. Composições cadastradas com status "S/DOC" ou "ANTECIPAÇÃO" aparecem automaticamente na Gestão Ferroviária, prontas para formalização do comparativo e acompanhamento na descarga.',
+        tip: 'Você também pode utilizar a busca e as abas do painel para localizar rapidamente qualquer composição por prefixo, terminal ou status.',
+      },
+      {
+        title: 'Montar o Comparativo Digital',
+        description:
+          'Abra os trens que estiverem com o status do comparativo em vermelho para iniciar a formalização. Basta seguir o fluxo solicitado para cada ferrovia (RUMO, MRS ou VLI) anexando os arquivos correspondentes para carregar placas, clientes, origens e pesos de origem.',
+        tip: 'Caso não tenha a planilha padrão da ferrovia em mãos, utilize a Planilha Base disponibilizada pelo próprio sistema dentro do painel de formalização.',
       },
       {
         title: 'Gerenciar aceite e andamento da descarga',
         description:
-          'Acompanhe a barra de progresso de cada trem em descarga, atualize horários de encoste/aceite e consulte a listagem sequencial de vagões sempre que necessário.',
+          'Acompanhe o progresso de cada composição em descarga diretamente nos cards e dentro do Comparativo Digital. Quando precisar corrigir informações como horário de encoste/aceite, placa, origem ou cliente, ative o "Modo Edição" no comparativo. Durante a operação, controle a baixa de saída dos vagões, preencha vistorias em caso de quebra, realize a confirmação de talhe e finalize a composição.',
       },
       {
-        title: 'Importar balança dinâmica e realizar o Comparativo Digital',
+        title: 'Importar pesos da Balança Dinâmica',
         description:
-          'Abra o Comparativo Digital do trem para confrontar nota fiscal, balança dinâmica e divergências de peso antes de concluir o encerramento da composição.',
-        tip: 'O status do comparativo é sincronizado automaticamente com o Relatório de Turno.',
+          'Dentro do Comparativo Digital, clique no botão "Balança Dinâmica" e anexe a planilha exportada do SPF. O sistema faz a leitura automática das placas e preenche os pesos correspondentes de cada vagão (Peso Bruto ou Tara, conforme o tipo de pesagem selecionado).',
+      },
+      {
+        title: 'Aceite de Cacos',
+        description:
+          'Para registrar composições de caco, utilize a opção de registrar encoste/aceite diretamente na Gestão Ferroviária para gerar o comparativo de caco, ou realize o lançamento pelo Relatório de Turno adicionando a linha de trem correspondente.',
+      },
+      {
+        title: 'Integração com o módulo Relatório de Turno',
+        description:
+          'A Gestão Ferroviária é totalmente integrada ao Relatório de Turno: ao adicionar uma nova linha de trem no relatório em andamento, um card é criado automaticamente na Gestão Ferroviária. Da mesma forma, ao registrar o aceite de uma composição já presente na Gestão Ferroviária, o status no Relatório de Turno muda automaticamente de "ANTECIPAÇÃO" para "ACEITE" e a seção de Chegadas 24h é preenchida conforme os dados do comparativo aceito.',
+        tip: 'Mantenha o Comparativo Digital sempre atualizado para garantir que as informações refletidas no Relatório de Turno e nas Chegadas 24h estejam exatas.',
       },
     ],
   },
   {
     id: 'relatorio_turno',
     name: 'Relatório de Turno',
-    shortDesc: 'Passagem de turno',
+    shortDesc: 'Passagem de turno, ciclos diários e envio por e-mail',
     overview:
-      'Espaço dedicado à formalização da passagem de turno da Balança e Portaria, reunindo Posição de Vagões, Status Ferroviário, Fluxo Rodoviário e Observações em uma única folha.',
+      'Espaço dedicado à formalização da passagem de turno da Balança, reunindo Posição de Vagões, Status Ferroviário, Fluxo Rodoviário, Chegadas 24h (Detalhamento de Aceite) e Observações importantes do expediente.',
     steps: [
+      {
+        title: 'Ciclos de Relatórios Diários',
+        description:
+          'O sistema organiza os relatórios de turno em ciclos operacionais diários, seguindo o horário de fechamento dos terminais TEG e TEAG (das 07h00 às 06h59 do dia seguinte). Todos os turnos pertencentes ao mesmo ciclo ficam agrupados em um único histórico consolidado.',
+      },
       {
         title: 'Iniciar ou continuar o relatório do turno',
         description:
-          'Clique para criar o relatório do período atual (07x13, 13x19, 19x01 ou 01x07), preenchendo data, turma e nome do balancista responsável.',
+          'Clique para criar o relatório do período atual (07x13, 13x19, 19x01 ou 01x07), informando a data, o turno e o nome do balancista responsável pelo fechamento. Mantenha o relatório em andamento ao longo do expediente para atualizar as informações conforme a operação avança ou incluir novos trens vinculados à Gestão Ferroviária.',
+        tip: 'Manter o relatório do turno aberto permite que qualquer lançamento ou atualização feita na Gestão Ferroviária seja sincronizada automaticamente.',
       },
       {
-        title: 'Preencher a Posição de Vagões (opcional)',
+        title: 'Como registrar o aceite de um trem',
         description:
-          'Informe a quantidade de vagões por ramal (100, 200, 300) e aguardando 1ª pesagem. Você pode adicionar (+), renomear (lápis) ou remover (lixeira) clientes — o sistema sempre lembra os últimos clientes configurados no próximo turno.',
-        tip: 'As linhas "VAZIOS PARA PESAR" permanecem fixas para TEG e TEAG.',
+          'O módulo Relatório de Turno é totalmente integrado à Gestão Ferroviária. Ao adicionar uma nova linha de trem com status "S/DOC" ou "ANTECIPAÇÃO" no relatório em andamento, um card correspondente é criado automaticamente na Gestão Ferroviária para formalização do comparativo e registro de encoste. Quando o encoste/aceite é registrado na Gestão Ferroviária, o status no Relatório de Turno é atualizado automaticamente e a seção de Chegadas Ferroviárias 24h (Detalhamento de Aceite) é preenchida com os dados do comparativo.',
       },
       {
-        title: 'Conferir Ferroviário, Rodoviário e Observações',
+        title: 'Preenchimento final e revisão do relatório de turno',
         description:
-          'Revise os trens TEG e TEAG vinculados ao turno, atualize a situação de caminhões no EcoPátio, pátio externo e terminal, e registre ocorrências ou restrições relevantes.',
+          'Antes de finalizar e enviar, faça uma conferência completa: revise os trens TEG e TEAG vinculados ao turno, o Detalhamento de Aceite (Chegadas 24h) e a Posição de Vagões, atualize a situação de caminhões no EcoPátio e nos terminais, e registre todas as ocorrências, pendências ou restrições relevantes para o próximo turno que assumirá a operação.',
       },
       {
         title: 'Finalizar, imprimir ou baixar em PDF',
         description:
-          'Após salvar ou finalizar o relatório, utilize os botões de visualização para imprimir ou baixar o PDF consolidado — o layout ajusta-se automaticamente para caber sempre em uma única folha paisagem.',
+          'Após salvar ou finalizar o relatório do turno, utilize os botões de visualização disponíveis para imprimir ou baixar o PDF consolidado do ciclo diário, pronto para conferência e arquivamento.',
+      },
+      {
+        title: 'Envio por e-mail',
+        description:
+          'Ao concluir e submeter o relatório de turno, utilize o botão "Abrir no Outlook Web". O sistema prepara automaticamente o rascunho do e-mail no formato padrão de envio (com assunto, corpo e opção de saudação "Bom dia", "Boa tarde" ou "Boa noite") e realiza o download automático do PDF do relatório consolidado para que você apenas o anexe antes de enviar.',
+        tip: 'Confira os destinatários e anexe o arquivo PDF baixado automaticamente antes de confirmar o envio no Outlook Web.',
       },
     ],
   },
@@ -144,7 +172,7 @@ const MODULOS_GUIA: ModuleGuide[] = [
       {
         title: 'Analisar os dados e acessar detalhes',
         description:
-          'Consulte os totais consolidados e clique nos registros listados para inspecionar a listagem sequencial ou abrir o comparativo correspondente.',
+          'Consulte os totais consolidados e clique nos registros listados ou abrir o comparativo correspondente.',
       },
     ],
   },
