@@ -900,7 +900,8 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                     {/* Minimalist Icon & Compact Title */}
                     <span className="bg-slate-800 text-amber-300 border border-slate-700 font-mono font-black text-xs px-2.5 py-0.5 rounded-md flex items-center gap-1.5 shadow-2xs">
                       <FileText className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-                      R-{(report.shiftHorario || '07X13').toUpperCase()}-{(report.shiftLetter || 'A').toUpperCase()}
+                      R-{(report.shiftHorario || '07X13').toUpperCase()}
+                      {report.shiftLetter ? `-${report.shiftLetter.toUpperCase()}` : ''}
                     </span>
 
                     {report.isDraft ? (
@@ -1060,7 +1061,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                       <div className="border border-slate-700 bg-slate-900/90 rounded-lg p-2 px-3 text-right text-xs space-y-1 font-mono shrink-0 min-w-[140px]">
                         <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-0.5">
                           <span className="text-slate-400 text-[10px] uppercase font-bold">TURNO</span>
-                          <strong className="text-white font-bold">{report.shiftLetter}</strong>
+                          <strong className="text-white font-bold">{report.shiftLetter || '—'}</strong>
                         </div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-slate-400 text-[10px] uppercase font-bold">DATA</span>
@@ -1861,7 +1862,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
           onClose={() => setSelectedReportAcceptance(null)}
           acceptanceLots={selectedReportAcceptance.report.acceptanceLots || []}
           readOnly={true}
-          reportTitle={`Relatório ${selectedReportAcceptance.report.reportNumber || ''} (Turno ${selectedReportAcceptance.report.shiftLetter || 'A'}) - ${formatDateBR(selectedReportAcceptance.report.date)}`}
+          reportTitle={`Relatório ${selectedReportAcceptance.report.reportNumber || ''}${selectedReportAcceptance.report.shiftLetter ? ` (Turno ${selectedReportAcceptance.report.shiftLetter})` : ''} - ${formatDateBR(selectedReportAcceptance.report.date)}`}
         />
       )}
 

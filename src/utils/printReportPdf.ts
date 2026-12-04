@@ -424,7 +424,7 @@ function normalizeReportForPdf(input: ReportPdfInput): ShiftReport {
     date: input.date,
     balancistaName: input.balancistaName || '',
     shiftHorario: (input.shiftHorario || '07x13') as ShiftReport['shiftHorario'],
-    shiftLetter: (input.shiftLetter || 'A') as ShiftReport['shiftLetter'],
+    shiftLetter: (input.shiftLetter || '') as ShiftReport['shiftLetter'],
     terminalId: input.terminalId || 'term-teg-teag',
     terminalName: input.terminalName || 'Balança TEG / TEAG',
     wagonPositions: input.wagonPositions,
@@ -496,11 +496,12 @@ export function getConsolidatedPdfFileName(
   totalReports: number
 ): string {
   const safeOpKey = targetOpKey.replace(/[\/\s]/g, '-');
-  const safeLetter = (shiftLetter || 'A').trim().toUpperCase();
+  const safeLetter = (shiftLetter || '').trim().toUpperCase();
+  const turnoSegment = safeLetter ? `_Turno_${safeLetter}` : '';
   if (totalReports > 1) {
-    return `Relatorios_Ciclo_${safeOpKey}_Turno_${safeLetter}_Consolidado_${totalReports}Turnos.pdf`;
+    return `Relatorios_Ciclo_${safeOpKey}${turnoSegment}_Consolidado_${totalReports}Turnos.pdf`;
   }
-  return `Relatorio_Ciclo_${safeOpKey}_Turno_${safeLetter}.pdf`;
+  return `Relatorio_Ciclo_${safeOpKey}${turnoSegment}.pdf`;
 }
 
 export function triggerPdfBlobDownload(blob: Blob, fileName: string): void {

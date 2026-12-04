@@ -226,7 +226,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
       : targetShiftHorario || autoData?.suggestedShift || '') as ShiftHorario
   );
   const [shiftLetter, setShiftLetter] = useState<ShiftLetter>(
-    (initialReport ? (initialReport.shiftLetter || '') : '') as ShiftLetter
+    initialReport ? (initialReport.shiftLetter || '') : ''
   );
   const [dateBr, setDateBr] = useState(() =>
     ensureDateBR(
@@ -1308,15 +1308,21 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
       const { isComparativoOk, comparativoCount } = getWagonsColumnState(row);
       const effectiveWagons = isComparativoOk ? comparativoCount : Number(row.wagonsCount || 0);
       const hasWagons = effectiveWagons > 0;
+      const hasRailroad = Boolean(row.railroad && row.railroad.trim());
 
-      if (!hasPrefix || !hasWagons) {
+      if (!hasPrefix || !hasWagons || !hasRailroad) {
         const missing: string[] = [];
         if (!hasPrefix) missing.push('PREFIXO');
         if (!hasWagons) missing.push('QTD VAGÕES');
+        if (!hasRailroad) missing.push('FERROVIA');
+        const missingLabel =
+          missing.length > 1
+            ? `${missing.slice(0, -1).join(', ')} e ${missing[missing.length - 1]}`
+            : missing[0];
         const rowLabel = hasPrefix
           ? `Trem "${row.trainCode.trim()}" (${terminalLabel})`
           : `Linha ${idx + 1} (${terminalLabel})`;
-        errors.push(`${rowLabel}: preencha ${missing.join(' e ')}.`);
+        errors.push(`${rowLabel}: preencha ${missingLabel}.`);
       }
     });
     return errors;
@@ -1346,7 +1352,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
     const formattedDateBR = dateBr || todayStr;
     const cleanDateDigits = formattedDateBR.replace(/\D/g, '');
 
-    const reportNumber = `RT-${cleanDateDigits}-${shiftHorario}-${shiftLetter}`;
+    const reportNumber = `RT-${cleanDateDigits}-${shiftHorario}${shiftLetter ? `-${shiftLetter}` : ''}`;
 
     // Compute total sum for backwards compatibility
     const totalWaiting = (tegTrucks.ecopatioWaiting || 0) + (teagTrucks.ecopatioWaiting || 0);
@@ -1428,7 +1434,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
       if (draftValidationErrors.length > 0) {
         setDraftSaveAttempted(true);
         showToast(
-          'Obrigatório preencher PREFIXO e QTD VAGÕES antes de salvar rascunho.',
+          'Obrigatório preencher PREFIXO, QTD VAGÕES e FERROVIA antes de salvar rascunho.',
           'warning'
         );
         return;
@@ -2088,6 +2094,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                             draftSaveAttempted &&
                             !wagonsState.isLocked &&
                             !(Number(row.wagonsCount || 0) > 0);
+                          const isRailroadMissing = draftSaveAttempted && !(row.railroad && row.railroad.trim());
                           return (
                           <tr key={row.id} className="divide-x divide-slate-300 hover:bg-orange-50/40 transition-colors">
                             {/* Data-Hora Doc Chegou */}
@@ -2171,7 +2178,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                               <select
                                 value={row.railroad || ''}
                                 onChange={(e) => handleUpdateRow(row.id, 'railroad', e.target.value.toUpperCase())}
-                                className="w-full bg-white border border-slate-200 font-mono font-bold text-[11px] px-1 py-1 rounded text-slate-900 focus:outline-none uppercase cursor-pointer text-center"
+                                title={isRailroadMissing ? 'Obrigatório selecionar a ferrovia' : undefined}
+                                className={`w-full font-mono font-bold text-[11px] px-1 py-1 rounded focus:outline-none uppercase cursor-pointer text-center ${
+                                  isRailroadMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 focus:border-red-600'
+                                    : 'bg-white border border-slate-200 text-slate-900'
+                                }`}
                               >
                                 <option value="">SELECIONE...</option>
                                 <option value="RUMO">RUMO</option>
@@ -2182,6 +2194,11 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                     <option value={row.railroad.toUpperCase()}>{row.railroad.toUpperCase()}</option>
                                   )}
                               </select>
+                              {isRailroadMissing && (
+                                <span className="block text-[9px] font-bold text-red-600 leading-tight mt-0.5 text-center">
+                                  Obrigatório selecionar
+                                </span>
+                              )}
                             </td>
 
                             {/* Status Documentação */}
@@ -2475,6 +2492,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                             draftSaveAttempted &&
                             !wagonsState.isLocked &&
                             !(Number(row.wagonsCount || 0) > 0);
+                          const isRailroadMissing = draftSaveAttempted && !(row.railroad && row.railroad.trim());
                           return (
                           <tr key={row.id} className="divide-x divide-slate-300 hover:bg-sky-50/40 transition-colors">
                             {/* Data-Hora Doc Chegou */}
@@ -2558,7 +2576,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                               <select
                                 value={row.railroad || ''}
                                 onChange={(e) => handleUpdateRow(row.id, 'railroad', e.target.value.toUpperCase())}
-                                className="w-full bg-white border border-slate-200 font-mono font-bold text-[11px] px-1 py-1 rounded text-slate-900 focus:outline-none uppercase cursor-pointer text-center"
+                                title={isRailroadMissing ? 'Obrigatório selecionar a ferrovia' : undefined}
+                                className={`w-full font-mono font-bold text-[11px] px-1 py-1 rounded focus:outline-none uppercase cursor-pointer text-center ${
+                                  isRailroadMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 focus:border-red-600'
+                                    : 'bg-white border border-slate-200 text-slate-900'
+                                }`}
                               >
                                 <option value="">SELECIONE...</option>
                                 <option value="RUMO">RUMO</option>
@@ -2569,6 +2592,11 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                     <option value={row.railroad.toUpperCase()}>{row.railroad.toUpperCase()}</option>
                                   )}
                               </select>
+                              {isRailroadMissing && (
+                                <span className="block text-[9px] font-bold text-red-600 leading-tight mt-0.5 text-center">
+                                  Obrigatório selecionar
+                                </span>
+                              )}
                             </td>
 
                             {/* Status Documentação */}
