@@ -59,7 +59,7 @@ export const LoginScreen: React.FC = () => {
     return (
       <div className="min-h-screen bg-[#06182B] flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-          <div className="bg-gradient-to-r from-[#06182B] via-[#092645] to-[#071F38] px-6 py-5 flex items-center justify-between border-b border-cyan-900/40">
+          <div className="bg-slate-100 px-6 py-5 flex items-center justify-between border-b border-slate-300">
             <LogoFerroviaAtiva variant="full" theme="dark" showSubtitle={true} />
           </div>
 
@@ -160,7 +160,7 @@ export const LoginScreen: React.FC = () => {
     <div className="min-h-screen bg-gradient-to-br from-[#06182B] via-[#092645] to-[#051221] flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden">
         {/* Topo com identidade Ferrovia Ativa */}
-        <div className="bg-gradient-to-r from-[#06182B] via-[#092645] to-[#071F38] px-6 py-6 border-b border-cyan-900/40">
+        <div className="bg-slate-100 px-6 py-6 border-b border-slate-300">
           <div className="h-[2px] bg-gradient-to-r from-transparent via-[#00B8BC] to-transparent w-full opacity-75 mb-5" />
           <div className="flex items-center justify-center">
             <LogoFerroviaAtiva variant="full" theme="dark" showSubtitle={true} />
