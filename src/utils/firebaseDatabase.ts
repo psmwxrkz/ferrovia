@@ -562,6 +562,7 @@ export const saveCamerasConfigToDb = async (
 
 export interface FerroviaDbSnapshotData {
   exists: boolean;
+  operationalChanged: boolean;
   hasReportsNode: boolean;
   hasTrainsNode: boolean;
   shiftReports: ShiftReport[];
@@ -581,12 +582,16 @@ export const subscribeToFerroviaDatabase = (
   onError?: (err: Error) => void
 ): Unsubscribe => {
   const rootRef = ref(rtdb, RTDB_PATHS.root);
+  let lastOperationalSignature: string | null = null;
+
   return onValue(
     rootRef,
     (snapshot) => {
       if (!snapshot.exists()) {
+        lastOperationalSignature = null;
         onData({
           exists: false,
+          operationalChanged: true,
           hasReportsNode: false,
           hasTrainsNode: false,
           shiftReports: [],
@@ -598,6 +603,15 @@ export const subscribeToFerroviaDatabase = (
       }
 
       const rootVal = (snapshot.val() || {}) as Record<string, unknown>;
+      const currentOperationalSignature = JSON.stringify({
+        r: rootVal.relatorios_turno ?? null,
+        c: rootVal.composicoes ?? null,
+      });
+      const operationalChanged =
+        lastOperationalSignature === null ||
+        currentOperationalSignature !== lastOperationalSignature;
+      lastOperationalSignature = currentOperationalSignature;
+
       const relatoriosNode = (rootVal.relatorios_turno || {}) as Record<string, unknown>;
       const porCicloNode = (relatoriosNode.por_ciclo || {}) as Record<
         string,
@@ -672,6 +686,7 @@ export const subscribeToFerroviaDatabase = (
 
       onData({
         exists: true,
+        operationalChanged,
         hasReportsNode: Object.prototype.hasOwnProperty.call(rootVal, 'relatorios_turno'),
         hasTrainsNode: Object.prototype.hasOwnProperty.call(rootVal, 'composicoes'),
         shiftReports: reports,

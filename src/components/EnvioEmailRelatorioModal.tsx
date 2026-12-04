@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Mail,
   ExternalLink,
@@ -8,9 +8,12 @@ import {
   CheckCircle2,
   FileText,
   X,
-  RotateCcw,
+  Paperclip,
+  Download,
+  Loader2,
 } from 'lucide-react';
 import { ShiftReport } from '../types';
+import { useRailway } from '../context/RailwayContext';
 import {
   generateShiftReportEmailModel,
   loadEmailConfig,
@@ -22,9 +25,14 @@ import {
   EMAIL_TOPICS,
   EmailTopicKey,
   EmailTopicValues,
-  DEFAULT_SHIFT_EMAIL,
   ShiftEmailConfig,
 } from '../utils/shiftReportEmail';
+import {
+  getConsolidatedCycleReports,
+  getConsolidatedPdfFileName,
+  generateConsolidatedCyclePdfBlob,
+  triggerPdfBlobDownload,
+} from '../utils/printReportPdf';
 
 interface EnvioEmailRelatorioModalProps {
   isOpen: boolean;
@@ -46,6 +54,7 @@ export const EnvioEmailRelatorioModal: React.FC<EnvioEmailRelatorioModalProps> =
   onConfirmSubmit,
   isPreSubmit = false,
 }) => {
+  const { shiftReports, trains } = useRailway();
   const [config, setConfig] = useState<ShiftEmailConfig>(() => loadEmailConfig());
 
   const initialModel = useMemo(
@@ -54,29 +63,79 @@ export const EnvioEmailRelatorioModal: React.FC<EnvioEmailRelatorioModalProps> =
     [reportData.date, reportData.shiftHorario, reportData.shiftLetter, reportData.balancistaName]
   );
 
+  const consolidatedCycle = useMemo(
+    () => getConsolidatedCycleReports(reportData, shiftReports),
+    [reportData, shiftReports]
+  );
+
+  const consolidatedPdfFileName = useMemo(
+    () =>
+      getConsolidatedPdfFileName(
+        consolidatedCycle.targetOpKey,
+        consolidatedCycle.targetReport.shiftLetter,
+        consolidatedCycle.cycleReports.length
+      ),
+    [consolidatedCycle]
+  );
+
   const [subjectText, setSubjectText] = useState<string>(initialModel.subject);
   const [greetingText, setGreetingText] = useState<string>(() =>
     getDefaultGreeting(reportData.shiftHorario)
   );
   const [topicValues, setTopicValues] = useState<EmailTopicValues>(() => createEmptyTopicValues());
-  const [closingText, setClosingText] = useState<string>('Att.,');
+  const [closingText, setClosingText] = useState<string>('Atenciosamente,');
   const [copiedRich, setCopiedRich] = useState(false);
   const [openedOutlookNotice, setOpenedOutlookNotice] = useState(false);
+  const [pdfStatus, setPdfStatus] = useState<'idle' | 'generating' | 'ready' | 'error'>('idle');
+  const [pdfDownloadedNotice, setPdfDownloadedNotice] = useState(false);
 
-  // Recarrega contatos salvos (Para/CC), assunto e saudação padrão sempre que o modal abrir
+  const pdfBlobRef = useRef<{ blob: Blob; fileName: string } | null>(null);
+  const pdfPromiseRef = useRef<Promise<{ blob: Blob; fileName: string; reportsCount: number }> | null>(null);
+
+  // Recarrega contatos salvos (Para/CC), assunto, saudação padrão e pré-gera o PDF consolidado do ciclo ao abrir
   useEffect(() => {
-    if (isOpen) {
-      const freshConfig = loadEmailConfig();
-      setConfig(freshConfig);
-      const fresh = generateShiftReportEmailModel(reportData, freshConfig);
-      setSubjectText(fresh.subject);
-      setGreetingText(getDefaultGreeting(reportData.shiftHorario));
-      setTopicValues(createEmptyTopicValues());
-      setClosingText('Att.,');
-      setOpenedOutlookNotice(false);
+    if (!isOpen) {
+      pdfBlobRef.current = null;
+      pdfPromiseRef.current = null;
+      setPdfStatus('idle');
+      setPdfDownloadedNotice(false);
+      return;
     }
+
+    let cancelled = false;
+    const freshConfig = loadEmailConfig();
+    setConfig(freshConfig);
+    const fresh = generateShiftReportEmailModel(reportData, freshConfig);
+    setSubjectText(fresh.subject);
+    setGreetingText(getDefaultGreeting(reportData.shiftHorario));
+    setTopicValues(createEmptyTopicValues());
+    setClosingText('Atenciosamente,');
+    setOpenedOutlookNotice(false);
+    setPdfDownloadedNotice(false);
+
+    pdfBlobRef.current = null;
+    setPdfStatus('generating');
+
+    const promise = generateConsolidatedCyclePdfBlob(reportData, trains, shiftReports);
+    pdfPromiseRef.current = promise;
+
+    promise
+      .then((res) => {
+        if (cancelled) return;
+        pdfBlobRef.current = { blob: res.blob, fileName: res.fileName };
+        setPdfStatus('ready');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.warn('Falha ao pré-gerar PDF consolidado do ciclo:', err);
+        setPdfStatus('error');
+      });
+
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, reportData.date, reportData.shiftHorario]);
+  }, [isOpen, reportData.date, reportData.shiftHorario, reportData.id, shiftReports.length]);
 
   const builtEmail = useMemo(
     () => buildEmailFromSections(greetingText, topicValues, closingText),
@@ -105,12 +164,29 @@ export const EnvioEmailRelatorioModal: React.FC<EnvioEmailRelatorioModalProps> =
     setTopicValues((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleResetTemplate = () => {
-    const greeting = getDefaultGreeting(reportData.shiftHorario);
-    setSubjectText(`Relatório Diário de Balança - ${emailModel.operationalCycleDate}`);
-    setGreetingText(greeting);
-    setTopicValues(createEmptyTopicValues());
-    setClosingText('Att.,');
+  const triggerConsolidatedPdfDownload = () => {
+    if (pdfBlobRef.current) {
+      triggerPdfBlobDownload(pdfBlobRef.current.blob, pdfBlobRef.current.fileName);
+      setPdfDownloadedNotice(true);
+      return;
+    }
+
+    setPdfStatus('generating');
+    const activePromise =
+      pdfPromiseRef.current || generateConsolidatedCyclePdfBlob(reportData, trains, shiftReports);
+    pdfPromiseRef.current = activePromise;
+
+    activePromise
+      .then((res) => {
+        pdfBlobRef.current = { blob: res.blob, fileName: res.fileName };
+        setPdfStatus('ready');
+        triggerPdfBlobDownload(res.blob, res.fileName);
+        setPdfDownloadedNotice(true);
+      })
+      .catch((err) => {
+        console.error('Erro ao baixar PDF consolidado do ciclo:', err);
+        setPdfStatus('error');
+      });
   };
 
   const handleCopyRichText = async () => {
@@ -123,8 +199,9 @@ export const EnvioEmailRelatorioModal: React.FC<EnvioEmailRelatorioModalProps> =
 
   const handleOpenOutlookWeb = () => {
     void copyRichEmailToClipboard(emailModel.html, emailModel.plainText);
+    triggerConsolidatedPdfDownload();
     setOpenedOutlookNotice(true);
-    setTimeout(() => setOpenedOutlookNotice(false), 5000);
+    setTimeout(() => setOpenedOutlookNotice(false), 9000);
     window.open(emailModel.outlookWebUrl, '_blank', 'noopener,noreferrer');
   };
 
@@ -220,7 +297,7 @@ export const EnvioEmailRelatorioModal: React.FC<EnvioEmailRelatorioModalProps> =
 
             {/* Editor Visual do Corpo do E-mail com Tópicos em Negrito */}
             <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-              <div className="px-3.5 py-2 bg-slate-100/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="px-3.5 py-2 bg-slate-100/80 border-b border-slate-200 flex flex-wrap items-center justify-start gap-3">
                 <span className="text-[11px] font-mono font-bold text-slate-700 uppercase">
                   Corpo do E-mail
                 </span>
@@ -265,7 +342,7 @@ export const EnvioEmailRelatorioModal: React.FC<EnvioEmailRelatorioModalProps> =
                         rows={1}
                         value={topicValues[topic.key]}
                         onChange={(e) => handleTopicChange(topic.key, e.target.value)}
-                        placeholder="Opcional — digite aqui ou preencha no Outlook Web..."
+                        placeholder=""
                         className="w-full text-sm text-slate-800 bg-slate-50/70 focus:bg-white border border-slate-200 focus:border-cyan-500 rounded px-2.5 py-1.5 focus:outline-none resize-y leading-snug placeholder-slate-400"
                       />
                     </div>
@@ -285,20 +362,77 @@ export const EnvioEmailRelatorioModal: React.FC<EnvioEmailRelatorioModalProps> =
               </div>
             </div>
 
+            {/* Anexo PDF Consolidado do Ciclo */}
+            <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-1.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 shrink-0">
+                  <Paperclip className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-mono font-bold text-slate-900 text-[11px] truncate">
+                      {consolidatedPdfFileName}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono font-bold text-slate-700">
+                      {consolidatedCycle.cycleReports.length === 1
+                        ? '1 turno'
+                        : `${consolidatedCycle.cycleReports.length} turnos consolidados`}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Turnos incluídos no PDF:{' '}
+                    <span className="font-mono font-semibold text-slate-700">
+                      {consolidatedCycle.cycleReports
+                        .map((r) => `${r.shiftHorario} (${r.shiftLetter})`)
+                        .join(' + ')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={triggerConsolidatedPdfDownload}
+                className="px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-mono font-bold text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                title="Baixar o PDF consolidado deste ciclo"
+              >
+                {pdfStatus === 'generating' ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-700" />
+                    <span>PREPARANDO...</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-3.5 h-3.5 text-rose-600" />
+                    <span>BAIXAR PDF</span>
+                  </>
+                )}
+              </button>
+            </div>
+
             {openedOutlookNotice ? (
               <div className="bg-emerald-50 border border-emerald-300 rounded-lg px-3 py-2 text-xs text-emerald-950 flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <span>
-                  Outlook Web aberto com <strong>Para</strong>, <strong>CC</strong> e{' '}
-                  <strong>Assunto</strong> prontos!
+                  Outlook Web aberto com <strong>Para</strong>, <strong>CC</strong>,{' '}
+                  <strong>Assunto</strong> e corpo prontos! O{' '}
+                  <strong>
+                    PDF consolidado ({consolidatedCycle.cycleReports.length}{' '}
+                    {consolidatedCycle.cycleReports.length === 1 ? 'turno' : 'turnos'})
+                  </strong>{' '}
+                  {pdfDownloadedNotice ? 'foi baixado automaticamente' : 'está sendo baixado'} —
+                  anexe-o diretamente no e-mail do Outlook Web.
                 </span>
               </div>
-            ) : (              <div className="bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 text-xs text-sky-900 flex items-start gap-2">
+            ) : (
+              <div className="bg-sky-50 border border-sky-200 rounded-lg px-3 py-2 text-xs text-sky-900 flex items-start gap-2">
                 <Info className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
                 <span>
-                  Ao clicar em <strong>"Abrir no Outlook Web"</strong>, o rascunho já abre preenchido no e-mail.
+                  Ao clicar em <strong>"Abrir no Outlook Web"</strong>, o rascunho já abre
+                  preenchido no e-mail e o{' '}
+                  <strong>
+                    PDF do relatório </strong>é baixado automaticamente para anexar.
                 </span>
-
               </div>
             )}
           </div>

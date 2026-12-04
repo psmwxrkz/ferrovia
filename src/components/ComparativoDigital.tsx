@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRailway } from '../context/RailwayContext';
-import { WagonItem } from '../types';
+import { TrainForecast, WagonItem } from '../types';
 import { FormalizarComparativoModal } from './FormalizarComparativoModal';
 import { ImportBalancaDinamicaModal } from './ImportBalancaDinamicaModal';
 import {
   ArrowLeft,
+  Undo2,
+  Redo2,
   Download,
   Save,
   Zap,
@@ -247,6 +249,9 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
       train.wagons.every((w) => !w.wagonNumber || !w.wagonNumber.trim() || w.wagonNumber.startsWith('WAG-C'))
     );
     setIsEditMode(noWagons);
+    setPastSnapshots([]);
+    setFutureSnapshots([]);
+    lastTypedEditRef.current = null;
   }, [trainId]);
   const [isFormalizeModalOpen, setIsFormalizeModalOpen] = useState<boolean>(false);
   const [isFinalizeModalOpen, setIsFinalizeModalOpen] = useState<boolean>(false);
@@ -284,6 +289,51 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
     prefixo: train?.trainCode || '',
   });
 
+  // Histórico de alterações (Retroceder / Avançar) do Comparativo Digital
+  type ComparativoSnapshot = {
+    wagons: WagonItem[];
+    headerData: {
+      date: string;
+      hora: string;
+      turno: string;
+      produto: string;
+      ferrovia: string;
+      prefixo: string;
+    };
+    trainStatus: TrainForecast['trainStatus'];
+  };
+
+  const MAX_HISTORY_ENTRIES = 50;
+  const [pastSnapshots, setPastSnapshots] = useState<ComparativoSnapshot[]>([]);
+  const [futureSnapshots, setFutureSnapshots] = useState<ComparativoSnapshot[]>([]);
+  const lastTypedEditRef = useRef<{ key: string; timestamp: number } | null>(null);
+  const undoRedoHandlersRef = useRef<{ handleUndo: () => void; handleRedo: () => void }>({
+    handleUndo: () => {},
+    handleRedo: () => {},
+  });
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          undoRedoHandlersRef.current.handleUndo();
+        } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          undoRedoHandlersRef.current.handleRedo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   if (!train) {
     return (
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400 space-y-4">
@@ -301,6 +351,111 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
 
   const wagons = train.wagons || [];
 
+  const captureSnapshot = (): ComparativoSnapshot => ({
+    wagons: wagons.map((w) => ({ ...w })),
+    headerData: { ...headerData },
+    trainStatus: train.trainStatus,
+  });
+
+  const pushHistorySnapshot = (coalesceKey?: string) => {
+    const now = Date.now();
+    if (
+      coalesceKey &&
+      lastTypedEditRef.current &&
+      lastTypedEditRef.current.key === coalesceKey &&
+      now - lastTypedEditRef.current.timestamp < 1000
+    ) {
+      lastTypedEditRef.current = { key: coalesceKey, timestamp: now };
+      return;
+    }
+
+    const snap = captureSnapshot();
+    setPastSnapshots((prev) => {
+      const next = [...prev, snap];
+      return next.length > MAX_HISTORY_ENTRIES
+        ? next.slice(next.length - MAX_HISTORY_ENTRIES)
+        : next;
+    });
+    setFutureSnapshots([]);
+
+    if (coalesceKey) {
+      lastTypedEditRef.current = { key: coalesceKey, timestamp: now };
+    } else {
+      lastTypedEditRef.current = null;
+    }
+  };
+
+  const applySnapshot = (snap: ComparativoSnapshot) => {
+    setEditingCell(null);
+    lastTypedEditRef.current = null;
+
+    batchUpdateWagons(
+      train.id,
+      snap.wagons.map((w) => ({ ...w }))
+    );
+
+    setHeaderData({ ...snap.headerData });
+
+    const headerUpdates: Partial<TrainForecast> = {};
+    if (snap.headerData.prefixo !== (train.trainCode || '')) {
+      headerUpdates.trainCode = snap.headerData.prefixo;
+    }
+    if (snap.headerData.produto !== (train.commodity || '')) {
+      headerUpdates.commodity = snap.headerData.produto;
+    }
+    if (snap.headerData.ferrovia !== (train.railroad || '')) {
+      headerUpdates.railroad = snap.headerData.ferrovia;
+    }
+    if (snap.headerData.date !== (train.acceptanceDate || train.date || '')) {
+      headerUpdates.acceptanceDate = snap.headerData.date;
+    }
+    if (snap.headerData.hora !== (train.acceptanceTime || train.dockingTime || '')) {
+      headerUpdates.acceptanceTime = snap.headerData.hora;
+      headerUpdates.dockingTime = snap.headerData.hora;
+    }
+    if (Object.keys(headerUpdates).length > 0) {
+      updateTrainForecast(train.id, headerUpdates);
+    }
+
+    if (snap.trainStatus !== train.trainStatus) {
+      updateTrainStatus(train.id, snap.trainStatus);
+    }
+  };
+
+  const handleUndo = () => {
+    if (pastSnapshots.length === 0) return;
+    const previous = pastSnapshots[pastSnapshots.length - 1];
+    const current = captureSnapshot();
+
+    setPastSnapshots((prev) => prev.slice(0, -1));
+    setFutureSnapshots((prev) => {
+      const next = [current, ...prev];
+      return next.length > MAX_HISTORY_ENTRIES ? next.slice(0, MAX_HISTORY_ENTRIES) : next;
+    });
+
+    applySnapshot(previous);
+    showToast('Última alteração retrocedida.', 'info');
+  };
+
+  const handleRedo = () => {
+    if (futureSnapshots.length === 0) return;
+    const nextSnap = futureSnapshots[0];
+    const current = captureSnapshot();
+
+    setFutureSnapshots((prev) => prev.slice(1));
+    setPastSnapshots((prev) => {
+      const next = [...prev, current];
+      return next.length > MAX_HISTORY_ENTRIES
+        ? next.slice(next.length - MAX_HISTORY_ENTRIES)
+        : next;
+    });
+
+    applySnapshot(nextSnap);
+    showToast('Alteração avançada novamente.', 'info');
+  };
+
+  undoRedoHandlersRef.current = { handleUndo, handleRedo };
+
   // Sincronizar cabeçalho caso dados do trem sejam alterados externamente (ex: no relatório de turno em aberto)
   useEffect(() => {
     if (train) {
@@ -317,6 +472,9 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
 
   const handleUpdatePrefixo = (val: string) => {
     const upperVal = val.toUpperCase();
+    if (upperVal !== headerData.prefixo) {
+      pushHistorySnapshot('header:prefixo');
+    }
     setHeaderData((prev) => ({ ...prev, prefixo: upperVal }));
     if (train?.id) {
       updateTrainForecast(train.id, { trainCode: upperVal });
@@ -324,6 +482,9 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
   };
 
   const handleUpdateProduto = (val: string) => {
+    if (val !== headerData.produto) {
+      pushHistorySnapshot('header:produto');
+    }
     setHeaderData((prev) => ({ ...prev, produto: val }));
     if (train?.id) {
       updateTrainForecast(train.id, { commodity: val });
@@ -332,6 +493,9 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
 
   const handleUpdateFerrovia = (val: string) => {
     const upperVal = val.toUpperCase();
+    if (upperVal !== headerData.ferrovia) {
+      pushHistorySnapshot('header:ferrovia');
+    }
     setHeaderData((prev) => ({ ...prev, ferrovia: upperVal }));
     if (train?.id) {
       updateTrainForecast(train.id, { railroad: upperVal });
@@ -340,6 +504,9 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
 
   const handleUpdateHora = (val: string) => {
     const formatted = formatTimeHHMM(val);
+    if (formatted !== headerData.hora) {
+      pushHistorySnapshot('header:hora');
+    }
     setHeaderData((prev) => ({ ...prev, hora: formatted }));
     if (train?.id && /^\d{2}:\d{2}$/.test(formatted)) {
       updateTrainForecast(train.id, { acceptanceTime: formatted, dockingTime: formatted });
@@ -348,6 +515,9 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
 
   const handleBlurHora = (val: string) => {
     const normalized = normalizeTimeHHMM(val);
+    if (normalized !== headerData.hora) {
+      pushHistorySnapshot('header:hora');
+    }
     setHeaderData((prev) => ({ ...prev, hora: normalized }));
     if (train?.id && normalized) {
       updateTrainForecast(train.id, { acceptanceTime: normalized, dockingTime: normalized });
@@ -356,10 +526,20 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
 
   const handleUpdateDate = (val: string) => {
     const formatted = formatDateBR(val);
+    if (formatted !== headerData.date) {
+      pushHistorySnapshot('header:date');
+    }
     setHeaderData((prev) => ({ ...prev, date: formatted }));
     if (train?.id && /^\d{2}\/\d{2}\/\d{4}$/.test(formatted)) {
       updateTrainForecast(train.id, { acceptanceDate: formatted });
     }
+  };
+
+  const handleUpdateTurno = (val: string) => {
+    if (val !== headerData.turno) {
+      pushHistorySnapshot('header:turno');
+    }
+    setHeaderData((prev) => ({ ...prev, turno: val }));
   };
 
   const isWagonFinalized = (w: WagonItem) => Boolean(w.hasDeparted);
@@ -609,7 +789,12 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
 
     if (textVal !== undefined) {
       const numVal = parseKgInput(textVal);
-      updateWagonComparativoCell(train.id, wagonId, { [field]: numVal });
+      const currentWagon = wagons.find((w) => w.id === wagonId);
+      const prevVal = currentWagon ? currentWagon[field] : undefined;
+      if (prevVal !== numVal) {
+        pushHistorySnapshot();
+        updateWagonComparativoCell(train.id, wagonId, { [field]: numVal });
+      }
     }
     setEditingCell(null);
   };
@@ -710,6 +895,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
     }
 
     if (appliedCount > 0) {
+      pushHistorySnapshot();
       batchUpdateWagons(train.id, updatedWagons);
       const fieldLabel =
         targetField === 'grossTerminalWeightKg'
@@ -802,10 +988,23 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
       (updates as Record<string, any>)[field] = rawValue;
     }
 
-    updateWagonComparativoCell(train.id, wagonId, updates);
+    const currentWagon = wagons.find((w) => w.id === wagonId);
+    const hasChanged =
+      !currentWagon ||
+      (Object.keys(updates) as Array<keyof WagonItem>).some(
+        (key) => currentWagon[key] !== updates[key]
+      );
+
+    if (hasChanged) {
+      const coalesceKey =
+        field === 'optionNumber' ? undefined : `cell:${wagonId}:${String(field)}`;
+      pushHistorySnapshot(coalesceKey);
+      updateWagonComparativoCell(train.id, wagonId, updates);
+    }
   };
 
   const handleConfirmFormalize = (newWagons: WagonItem[]) => {
+    pushHistorySnapshot();
     batchUpdateWagons(train.id, newWagons);
     setIsFormalizeModalOpen(false);
     showToast(`Comparativo formalizado com sucesso! ${newWagons.length} vagões carregados.`, 'success');
@@ -816,6 +1015,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
     updatedWagons: WagonItem[],
     stats: { matchedCount: number; unmatchedCount: number }
   ) => {
+    pushHistorySnapshot();
     batchUpdateWagons(train.id, updatedWagons);
     const fieldName = targetField === 'grossTerminalWeightKg' ? 'Bruto Terminal' : 'Tara Terminal';
     showToast(
@@ -931,6 +1131,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
       }
 
       // Saída parcial (apenas uma parte dos vagões está sendo baixada)
+      pushHistorySnapshot();
       batchUpdateWagons(train.id, updated);
       setSelectedWagonIds([]);
       setLastSelectedIndex(null);
@@ -940,6 +1141,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
       );
     } else {
       // Desmarcar saída
+      pushHistorySnapshot();
       batchUpdateWagons(train.id, updated);
       setSelectedWagonIds([]);
       setLastSelectedIndex(null);
@@ -985,12 +1187,14 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
         setIsTalheModalOpen(true);
         return;
       }
+      pushHistorySnapshot();
       batchUpdateWagons(train.id, updated);
       showToast(
         `Vagão ${target.wagonNumber || target.sequence} marcado como SAÍDA!`,
         'success'
       );
     } else {
+      pushHistorySnapshot();
       batchUpdateWagons(train.id, updated);
       showToast(
         `Vagão ${target.wagonNumber || target.sequence} desmarcado de SAÍDA.`,
@@ -1028,6 +1232,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
       return w;
     });
 
+    pushHistorySnapshot();
     batchUpdateWagons(train.id, updated);
     setIsBatchClientOpen(false);
     setBatchClient('');
@@ -1069,6 +1274,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
       return w;
     });
 
+    pushHistorySnapshot();
     batchUpdateWagons(train.id, updated);
     setIsBatchOriginOpen(false);
     setBatchOrigin('');
@@ -1089,6 +1295,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
       }
       return w;
     });
+    pushHistorySnapshot();
     batchUpdateWagons(train.id, updated);
     setSelectedWagonIds([]);
     setLastSelectedIndex(null);
@@ -1121,6 +1328,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
       return w;
     });
 
+    pushHistorySnapshot();
     batchUpdateWagons(train.id, updated);
     setSelectedWagonIds([]);
     setLastSelectedIndex(null);
@@ -1162,6 +1370,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
         sequence: index + 1,
       }));
 
+    pushHistorySnapshot();
     batchUpdateWagons(train.id, remaining);
     setSelectedWagonIds((prev) => prev.filter((id) => !deleteSet.has(id)));
     setWagonIdsToDelete([]);
@@ -1231,6 +1440,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
     };
 
     const updated = [...wagons, newWagon];
+    pushHistorySnapshot();
     batchUpdateWagons(train.id, updated);
     showToast(`Linha em branco (#${nextSeq}) adicionada na última posição! Digite a placa e os dados do vagão.`, 'success');
 
@@ -1294,6 +1504,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
       sequence: i + 1,
     }));
 
+    pushHistorySnapshot();
     batchUpdateWagons(train.id, reindexed);
     showToast(
       `${selectedWagonIds.length} ${selectedWagonIds.length === 1 ? 'vagão movido' : 'vagões movidos'} para ${direction === 'up' ? 'cima' : 'baixo'}!`,
@@ -1355,6 +1566,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
   // Finalizar Comparativo - Mover para Finalizados
   const handleConfirmFinalize = () => {
     if (!train) return;
+    pushHistorySnapshot();
     updateTrainStatus(train.id, 'CONCLUIDO');
     showToast(`Comparativo da composição ${train.trainCode} movido para Finalizados com sucesso!`, 'success');
     setIsFinalizeModalOpen(false);
@@ -1374,6 +1586,8 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
   // Confirmar baixa de talhe (baixa todos os vagões como saída e move a composição para finalizados)
   const handleConfirmTalhe = () => {
     if (!train || !pendingTalheWagons) return;
+
+    pushHistorySnapshot();
 
     // 1. Atualizar todos os vagões com a baixa de saída
     batchUpdateWagons(train.id, pendingTalheWagons);
@@ -1469,6 +1683,49 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
 
         {/* Mode Switcher & Export Actions */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Setas de Retroceder e Avançar (exibidas sempre que algum dado for atualizado no comparativo) */}
+          {(pastSnapshots.length > 0 || futureSnapshots.length > 0) && (
+            <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-300 shadow-2xs font-mono text-xs gap-0.5">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={pastSnapshots.length === 0}
+                title={
+                  pastSnapshots.length > 0
+                    ? `Retroceder última alteração (${pastSnapshots.length})`
+                    : 'Nenhuma alteração para retroceder'
+                }
+                aria-label="Retroceder alteração"
+                className={`p-1.5 rounded flex items-center justify-center transition-all ${
+                  pastSnapshots.length > 0
+                    ? 'bg-white text-slate-800 hover:bg-blue-50 hover:text-blue-800 shadow-2xs cursor-pointer active:scale-95'
+                    : 'text-slate-400 cursor-not-allowed opacity-50'
+                }`}
+              >
+                <Undo2 className="w-4 h-4" />
+              </button>
+              <div className="w-px h-4 bg-slate-300 mx-0.5" />
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={futureSnapshots.length === 0}
+                title={
+                  futureSnapshots.length > 0
+                    ? `Avançar alteração (${futureSnapshots.length})`
+                    : 'Nenhuma alteração para avançar'
+                }
+                aria-label="Avançar alteração"
+                className={`p-1.5 rounded flex items-center justify-center transition-all ${
+                  futureSnapshots.length > 0
+                    ? 'bg-white text-slate-800 hover:bg-blue-50 hover:text-blue-800 shadow-2xs cursor-pointer active:scale-95'
+                    : 'text-slate-400 cursor-not-allowed opacity-50'
+                }`}
+              >
+                <Redo2 className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {/* MODO ACOMPANHAMENTO / MODO EDIÇÃO TOGGLE */}
           <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-300 shadow-2xs font-mono text-xs">
             <button
@@ -1642,7 +1899,7 @@ export const ComparativoDigital: React.FC<ComparativoDigitalProps> = ({
                       type="text"
                       readOnly={!isEditMode}
                       value={headerData.turno}
-                      onChange={(e) => setHeaderData({ ...headerData, turno: e.target.value })}
+                      onChange={(e) => handleUpdateTurno(e.target.value)}
                       className={`w-full text-center font-bold text-slate-900 bg-transparent ${
                         isEditMode ? 'focus:outline-none focus:ring-1 focus:ring-blue-600' : 'cursor-default select-none'
                       }`}

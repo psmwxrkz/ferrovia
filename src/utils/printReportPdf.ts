@@ -64,8 +64,8 @@ function renderSingleReportHtml(
   };
 
   return `
-    <!-- Document Sheet for Report ID ${report.id} -->
-    <div id="report-sheet-${report.id}" class="document-sheet page-container w-full max-w-[1100px] mx-auto bg-white rounded-xl shadow-lg border border-slate-300 p-4 sm:p-5 space-y-2.5 ${
+    <!-- Document Sheet for Report ID ${escapeHtml(report.id)} -->
+    <div id="report-sheet-${escapeHtml(report.id)}" class="document-sheet page-container w-full max-w-[1100px] mx-auto bg-white rounded-xl shadow-lg border border-slate-300 p-4 sm:p-5 space-y-2.5 ${
     isTarget ? 'is-target-report' : ''
   }">
       
@@ -80,7 +80,7 @@ function renderSingleReportHtml(
                 }
                 <span>RELATÓRIO (${pageIndex + 1}/${totalPages})</span>
               </span>
-              <span class="px-2 py-0.5 bg-slate-100 border border-slate-300 rounded text-slate-700 font-extrabold">TURNO ${report.shiftLetter} - ${report.shiftHorario}</span>
+              <span class="px-2 py-0.5 bg-slate-100 border border-slate-300 rounded text-slate-700 font-extrabold">TURNO ${escapeHtml(report.shiftLetter)} - ${escapeHtml(report.shiftHorario)}</span>
             </div>`
           : ''
       }
@@ -123,15 +123,15 @@ function renderSingleReportHtml(
         <div class="border border-slate-700 bg-slate-900/90 rounded-lg p-2 px-3 text-right text-xs space-y-1 font-mono shrink-0 min-w-[140px] shadow-inner">
           <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-1">
             <span class="text-slate-400 text-[10px] uppercase font-bold">TURNO</span>
-            <strong class="text-white font-bold">${report.shiftLetter}</strong>
+            <strong class="text-white font-bold">${escapeHtml(report.shiftLetter)}</strong>
           </div>
           <div class="flex items-center justify-between gap-3">
             <span class="text-slate-400 text-[10px] uppercase font-bold">DATA</span>
-            <strong class="text-white font-bold">${formatDateBR(report.date)}</strong>
+            <strong class="text-white font-bold">${escapeHtml(formatDateBR(report.date))}</strong>
           </div>
           <div class="flex items-center justify-between gap-3">
             <span class="text-slate-400 text-[10px] uppercase font-bold">HORÁRIO</span>
-            <strong class="text-white font-bold">${report.shiftHorario}</strong>
+            <strong class="text-white font-bold">${escapeHtml(report.shiftHorario)}</strong>
           </div>
         </div>
       </div>
@@ -263,16 +263,16 @@ function renderSingleReportHtml(
                         const wagonsVal = getEffectiveWagonsCount(item);
                         return `
                 <tr class="hover:bg-slate-50 text-center font-mono text-[11px]">
-                  <td class="p-1 border-r border-slate-200 text-slate-700">${formatDateTimeBR(item.docArrivalTime) || '-'}</td>
-                  <td class="p-1 border-r border-slate-200 font-black text-slate-900 bg-amber-50">${item.trainCode}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-700">${escapeHtml(formatDateTimeBR(item.docArrivalTime) || '-')}</td>
+                  <td class="p-1 border-r border-slate-200 font-black text-slate-900 bg-amber-50">${escapeHtml(item.trainCode)}</td>
                   <td class="p-1 border-r border-slate-200 font-black text-slate-900">${wagonsVal ?? '-'}</td>
-                  <td class="p-1 border-r border-slate-200 font-bold">${item.docStatus}</td>
-                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.dockingTime || '-'}</td>
-                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.conferenceStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.typingStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.confrontationStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.comparativoStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1 font-bold uppercase text-slate-900">${item.client || '-'}</td>
+                  <td class="p-1 border-r border-slate-200 font-bold">${escapeHtml(item.docStatus)}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${escapeHtml(item.dockingTime || '-')}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${escapeHtml(item.conferenceStatus || 'NÃO REALIZADA')}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${escapeHtml(item.typingStatus || 'NÃO REALIZADA')}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${escapeHtml(item.confrontationStatus || 'NÃO REALIZADA')}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${escapeHtml(item.comparativoStatus || 'NÃO REALIZADA')}</td>
+                  <td class="p-1 font-bold uppercase text-slate-900">${escapeHtml(item.client || '-')}</td>
                 </tr>
               `;
                       })
@@ -333,16 +333,16 @@ function renderSingleReportHtml(
                         const wagonsVal = getEffectiveWagonsCount(item);
                         return `
                 <tr class="hover:bg-slate-50 text-center font-mono text-[11px]">
-                  <td class="p-1 border-r border-slate-200 text-slate-700">${formatDateTimeBR(item.docArrivalTime) || '-'}</td>
-                  <td class="p-1 border-r border-slate-200 font-black text-slate-900 bg-amber-50">${item.trainCode}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-700">${escapeHtml(formatDateTimeBR(item.docArrivalTime) || '-')}</td>
+                  <td class="p-1 border-r border-slate-200 font-black text-slate-900 bg-amber-50">${escapeHtml(item.trainCode)}</td>
                   <td class="p-1 border-r border-slate-200 font-black text-slate-900">${wagonsVal ?? '-'}</td>
-                  <td class="p-1 border-r border-slate-200 font-bold">${item.docStatus}</td>
-                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.dockingTime || '-'}</td>
-                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.conferenceStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.typingStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.confrontationStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1 border-r border-slate-200 text-slate-800">${item.comparativoStatus || 'NÃO REALIZADA'}</td>
-                  <td class="p-1 font-bold uppercase text-slate-900">${item.client || '-'}</td>
+                  <td class="p-1 border-r border-slate-200 font-bold">${escapeHtml(item.docStatus)}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${escapeHtml(item.dockingTime || '-')}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${escapeHtml(item.conferenceStatus || 'NÃO REALIZADA')}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${escapeHtml(item.typingStatus || 'NÃO REALIZADA')}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${escapeHtml(item.confrontationStatus || 'NÃO REALIZADA')}</td>
+                  <td class="p-1 border-r border-slate-200 text-slate-800">${escapeHtml(item.comparativoStatus || 'NÃO REALIZADA')}</td>
+                  <td class="p-1 font-bold uppercase text-slate-900">${escapeHtml(item.client || '-')}</td>
                 </tr>
               `;
                       })
@@ -430,6 +430,362 @@ function renderSingleReportHtml(
   `;
 }
 
+export type ReportPdfInput = Partial<ShiftReport> & {
+  date: string;
+  shiftHorario: string;
+  shiftLetter: string;
+  balancistaName: string;
+};
+
+function normalizeReportForPdf(input: ReportPdfInput): ShiftReport {
+  return {
+    id: input.id || `current-shift-${input.shiftHorario || '07x13'}`,
+    reportNumber: input.reportNumber || '',
+    date: input.date,
+    balancistaName: input.balancistaName || '',
+    shiftHorario: (input.shiftHorario || '07x13') as ShiftReport['shiftHorario'],
+    shiftLetter: (input.shiftLetter || 'A') as ShiftReport['shiftLetter'],
+    terminalId: input.terminalId || 'term-teg-teag',
+    terminalName: input.terminalName || 'Balança TEG / TEAG',
+    wagonPositions: input.wagonPositions,
+    tegTrucks: input.tegTrucks,
+    teagTrucks: input.teagTrucks,
+    tegProduct: input.tegProduct,
+    teagProduct: input.teagProduct,
+    tegTrainProduct: input.tegTrainProduct,
+    teagTrainProduct: input.teagTrainProduct,
+    trucksEcopatioWaiting: input.trucksEcopatioWaiting ?? 0,
+    trucksEcopatioReleased: input.trucksEcopatioReleased ?? 0,
+    trucksExternalYard: input.trucksExternalYard ?? 0,
+    trucksInTerminal: input.trucksInTerminal ?? 0,
+    railwayItems: input.railwayItems || [],
+    acceptanceLots: input.acceptanceLots || [],
+    totalWagonsWeighed: input.totalWagonsWeighed ?? 0,
+    totalTonnageTn: input.totalTonnageTn ?? 0,
+    occurrences: input.occurrences || '',
+    createdAt: input.createdAt || new Date().toISOString(),
+    updatedAt: input.updatedAt,
+    isDraft: input.isDraft,
+    isFinalized: input.isFinalized,
+  };
+}
+
+/**
+ * Resolve o relatório alvo + todos os relatórios de turnos submetidos anteriormente
+ * no mesmo Ciclo Relatório Diário (ordenados do turno atual/mais recente para o mais antigo).
+ */
+export function getConsolidatedCycleReports(
+  targetInput: ReportPdfInput,
+  allReports?: ShiftReport[]
+): { targetReport: ShiftReport; targetOpKey: string; cycleReports: ShiftReport[] } {
+  const targetReport = normalizeReportForPdf(targetInput);
+  const targetOpKey = getOperationalDayKey(targetReport.date, targetReport.shiftHorario);
+  const targetShiftIdx = SHIFT_SEQUENCE.indexOf(targetReport.shiftHorario);
+
+  const byShift = new Map<string, ShiftReport>();
+
+  if (allReports && allReports.length > 0) {
+    allReports.forEach((r) => {
+      const rKey = getOperationalDayKey(r.date, r.shiftHorario);
+      if (rKey !== targetOpKey) return;
+      const isSubmitted = Boolean(r.isFinalized) && !r.isDraft;
+      if (!isSubmitted && r.id !== targetReport.id) return;
+
+      const rShiftIdx = SHIFT_SEQUENCE.indexOf(r.shiftHorario);
+      if (targetShiftIdx >= 0 && rShiftIdx >= 0 && rShiftIdx > targetShiftIdx) return;
+
+      byShift.set(r.shiftHorario, r);
+    });
+  }
+
+  // Sempre prioriza os dados atuais do relatório selecionado/em envio
+  byShift.set(targetReport.shiftHorario, targetReport);
+
+  const cycleReports = Array.from(byShift.values()).sort((a, b) => {
+    const idxA = SHIFT_SEQUENCE.indexOf(a.shiftHorario);
+    const idxB = SHIFT_SEQUENCE.indexOf(b.shiftHorario);
+    return idxB - idxA;
+  });
+
+  return { targetReport, targetOpKey, cycleReports };
+}
+
+export function getConsolidatedPdfFileName(
+  targetOpKey: string,
+  shiftLetter: string,
+  totalReports: number
+): string {
+  const safeOpKey = targetOpKey.replace(/[\/\s]/g, '-');
+  const safeLetter = (shiftLetter || 'A').trim().toUpperCase();
+  if (totalReports > 1) {
+    return `Relatorios_Ciclo_${safeOpKey}_Turno_${safeLetter}_Consolidado_${totalReports}Turnos.pdf`;
+  }
+  return `Relatorio_Ciclo_${safeOpKey}_Turno_${safeLetter}.pdf`;
+}
+
+export function triggerPdfBlobDownload(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 15_000);
+}
+
+/**
+ * Gera em segundo plano o arquivo PDF consolidado (1 folha Letter Landscape por turno)
+ * contendo o relatório atual + todos os turnos submetidos anteriormente no mesmo ciclo diário.
+ */
+export function generateConsolidatedCyclePdfBlob(
+  targetInput: ReportPdfInput,
+  trains?: TrainForecast[],
+  allReports?: ShiftReport[]
+): Promise<{ blob: Blob; fileName: string; reportsCount: number }> {
+  const { targetReport, targetOpKey, cycleReports } = getConsolidatedCycleReports(
+    targetInput,
+    allReports
+  );
+  const fileName = getConsolidatedPdfFileName(
+    targetOpKey,
+    targetReport.shiftLetter,
+    cycleReports.length
+  );
+
+  const reportsSheetsHtml = cycleReports
+    .map((rep, idx) =>
+      renderSingleReportHtml(rep, trains, rep.id === targetReport.id, idx, cycleReports.length)
+    )
+    .join('');
+
+  const requestId = `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const iframeHtml = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    img { display: inline-block !important; }
+    html, body { background: #ffffff !important; margin: 0 !important; padding: 0 !important; }
+    #document-container {
+      width: 1100px !important;
+      min-width: 1100px !important;
+      max-width: 1100px !important;
+      margin: 0 auto !important;
+      padding: 0 !important;
+      display: block !important;
+    }
+    .document-sheet {
+      display: block !important;
+      margin: 0 auto 12px auto !important;
+      width: 1100px !important;
+      min-width: 1100px !important;
+      max-width: 1100px !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      border: none !important;
+      padding: 8px 10px !important;
+      box-sizing: border-box !important;
+      background: #ffffff !important;
+    }
+    .space-y-2\\.5 > :not([hidden]) ~ :not([hidden]),
+    .space-y-3\\.5 > :not([hidden]) ~ :not([hidden]),
+    .space-y-4 > :not([hidden]) ~ :not([hidden]) {
+      margin-top: 0.55rem !important;
+    }
+    .space-y-2 > :not([hidden]) ~ :not([hidden]),
+    .space-y-1\\.5 > :not([hidden]) ~ :not([hidden]) {
+      margin-top: 0.4rem !important;
+    }
+    table { border-collapse: collapse !important; }
+    th, td {
+      padding: 5px 6px !important;
+      line-height: 1.35 !important;
+      vertical-align: middle !important;
+    }
+    .wagon-pos-table th, .wagon-pos-table td {
+      padding: 4px 6px !important;
+      font-size: 11px !important;
+      line-height: 1.35 !important;
+      vertical-align: middle !important;
+    }
+    .railway-print-table th, .railway-print-table td {
+      padding: 4px 3px !important;
+      font-size: 10.5px !important;
+      line-height: 1.25 !important;
+      word-break: break-word !important;
+    }
+    .no-print { display: none !important; }
+  </style>
+</head>
+<body class="bg-white text-slate-800 font-sans antialiased">
+  <div id="document-container">${reportsSheetsHtml}</div>
+  <script>
+    (function () {
+      const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+      async function run() {
+        try {
+          let waited = 0;
+          while ((typeof html2canvas === 'undefined' || !window.jspdf || !window.jspdf.jsPDF) && waited < 15000) {
+            await waitMs(100);
+            waited += 100;
+          }
+          if (typeof html2canvas === 'undefined' || !window.jspdf || !window.jspdf.jsPDF) {
+            throw new Error('Bibliotecas de geração de PDF não carregaram.');
+          }
+          if (document.fonts && document.fonts.ready) {
+            await document.fonts.ready;
+          }
+          await waitMs(350);
+
+          const sheets = Array.from(document.querySelectorAll('.document-sheet'));
+          const container = document.getElementById('document-container');
+          const { jsPDF } = window.jspdf;
+          const pdf = new jsPDF({
+            unit: 'mm',
+            format: 'letter',
+            orientation: 'landscape',
+            compress: true
+          });
+
+          const pageW = pdf.internal.pageSize.getWidth();
+          const pageH = pdf.internal.pageSize.getHeight();
+          const margin = 4;
+          const availW = pageW - margin * 2;
+          const availH = pageH - margin * 2;
+
+          for (let i = 0; i < sheets.length; i++) {
+            const sheet = sheets[i];
+            let captureWidth = 1100;
+            const initialHeight = sheet.scrollHeight;
+            if (initialHeight > 880) {
+              captureWidth = Math.min(1480, Math.round(1100 * Math.sqrt(initialHeight / 850)));
+              if (container) {
+                container.style.setProperty('width', captureWidth + 'px', 'important');
+                container.style.setProperty('min-width', captureWidth + 'px', 'important');
+                container.style.setProperty('max-width', captureWidth + 'px', 'important');
+              }
+              sheet.style.setProperty('width', captureWidth + 'px', 'important');
+              sheet.style.setProperty('min-width', captureWidth + 'px', 'important');
+              sheet.style.setProperty('max-width', captureWidth + 'px', 'important');
+              await waitMs(80);
+            }
+
+            const canvas = await html2canvas(sheet, {
+              scale: 2,
+              useCORS: true,
+              logging: false,
+              backgroundColor: '#ffffff',
+              windowWidth: captureWidth,
+              scrollX: 0,
+              scrollY: 0,
+              onclone: (clonedDoc) => {
+                const fixStyle = clonedDoc.createElement('style');
+                fixStyle.textContent = 'img { display: inline-block !important; } table { border-collapse: collapse !important; }';
+                clonedDoc.head.appendChild(fixStyle);
+              }
+            });
+
+            sheet.style.removeProperty('width');
+            sheet.style.removeProperty('min-width');
+            sheet.style.removeProperty('max-width');
+            if (container) {
+              container.style.removeProperty('width');
+              container.style.removeProperty('min-width');
+              container.style.removeProperty('max-width');
+            }
+
+            const imgData = canvas.toDataURL('image/jpeg', 0.96);
+            const ratio = Math.min(availW / canvas.width, availH / canvas.height);
+            const renderW = canvas.width * ratio;
+            const renderH = canvas.height * ratio;
+            const offsetX = (pageW - renderW) / 2;
+            const offsetY = margin;
+
+            if (i > 0) {
+              pdf.addPage('letter', 'landscape');
+            }
+            pdf.addImage(imgData, 'JPEG', offsetX, offsetY, renderW, renderH, undefined, 'FAST');
+          }
+
+          const arrayBuffer = pdf.output('arraybuffer');
+          window.parent.postMessage(
+            { type: 'FERROVIA_PDF_READY', requestId: ${JSON.stringify(requestId).replace(/</g, '\\u003c')}, buffer: arrayBuffer },
+            '*',
+            [arrayBuffer]
+          );
+        } catch (err) {
+          window.parent.postMessage(
+            { type: 'FERROVIA_PDF_ERROR', requestId: ${JSON.stringify(requestId).replace(/</g, '\\u003c')}, message: String(err && err.message ? err.message : err) },
+            '*'
+          );
+        }
+      }
+
+      if (document.readyState === 'complete') {
+        run();
+      } else {
+        window.addEventListener('load', run, { once: true });
+      }
+    })();
+  </script>
+</body>
+</html>`;
+
+  return new Promise((resolve, reject) => {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.left = '-10000px';
+    iframe.style.top = '0';
+    iframe.style.width = '1200px';
+    iframe.style.height = '900px';
+    iframe.style.border = '0';
+    iframe.style.pointerEvents = 'none';
+    iframe.setAttribute('aria-hidden', 'true');
+
+    let settled = false;
+
+    const cleanup = () => {
+      window.removeEventListener('message', handleMessage);
+      clearTimeout(timeoutId);
+      if (iframe.parentNode) {
+        iframe.parentNode.removeChild(iframe);
+      }
+    };
+
+    const handleMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (!data || data.requestId !== requestId) return;
+      if (settled) return;
+      settled = true;
+      cleanup();
+
+      if (data.type === 'FERROVIA_PDF_READY' && data.buffer) {
+        const blob = new Blob([data.buffer], { type: 'application/pdf' });
+        resolve({ blob, fileName, reportsCount: cycleReports.length });
+      } else {
+        reject(new Error(data.message || 'Falha ao gerar o PDF consolidado do ciclo.'));
+      }
+    };
+
+    const timeoutId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('Tempo limite excedido ao gerar o PDF consolidado.'));
+    }, 25_000);
+
+    window.addEventListener('message', handleMessage);
+    iframe.srcdoc = iframeHtml;
+    document.body.appendChild(iframe);
+  });
+}
+
 export function openReportPdfPrintView(
   targetReport: ShiftReport,
   trains?: TrainForecast[],
@@ -437,47 +793,23 @@ export function openReportPdfPrintView(
 ): void {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
-    alert('Por favor, permita pop-ups no navegador para visualizar o PDF do relatório.');
     return;
   }
 
-  const targetOpKey = getOperationalDayKey(targetReport.date, targetReport.shiftHorario);
-  const targetShiftIdx = SHIFT_SEQUENCE.indexOf(targetReport.shiftHorario);
-
-  // Gather reports belonging to the current operational cycle up to targetReport
-  let cycleReports: ShiftReport[] = [];
-  if (allReports && allReports.length > 0) {
-    cycleReports = allReports.filter((r) => {
-      const rKey = getOperationalDayKey(r.date, r.shiftHorario);
-      return rKey === targetOpKey && (r.isFinalized || r.id === targetReport.id);
-    });
-  }
-
-  if (cycleReports.length === 0) {
-    cycleReports = [targetReport];
-  } else {
-    // Filter up to targetReport (inclusive)
-    cycleReports = cycleReports.filter((r) => {
-      const rShiftIdx = SHIFT_SEQUENCE.indexOf(r.shiftHorario);
-      return rShiftIdx <= targetShiftIdx;
-    });
-
-    if (!cycleReports.some((r) => r.id === targetReport.id)) {
-      cycleReports.push(targetReport);
-    }
-
-    // Sort descending by shift sequence: target / latest shift first (idxB - idxA)
-    // This puts the report clicked at the VERY TOP of the view and PDF!
-    cycleReports.sort((a, b) => {
-      const idxA = SHIFT_SEQUENCE.indexOf(a.shiftHorario);
-      const idxB = SHIFT_SEQUENCE.indexOf(b.shiftHorario);
-      return idxB - idxA;
-    });
-  }
+  const { targetReport: normalizedTarget, targetOpKey, cycleReports } =
+    getConsolidatedCycleReports(targetReport, allReports);
 
   const reportsSheetsHtml = cycleReports
-    .map((rep, idx) => renderSingleReportHtml(rep, trains, rep.id === targetReport.id, idx, cycleReports.length))
+    .map((rep, idx) =>
+      renderSingleReportHtml(rep, trains, rep.id === normalizedTarget.id, idx, cycleReports.length)
+    )
     .join('');
+
+  const safePrintFileName = getConsolidatedPdfFileName(
+    targetOpKey,
+    normalizedTarget.shiftLetter,
+    cycleReports.length
+  );
 
   const htmlContent = `
 <!DOCTYPE html>
@@ -485,7 +817,7 @@ export function openReportPdfPrintView(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Relatórios Diários de Balança - Ciclo ${targetOpKey}</title>
+  <title>Relatórios Diários de Balança - Ciclo ${escapeHtml(targetOpKey)}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -704,7 +1036,7 @@ export function openReportPdfPrintView(
       <button
         onclick="triggerPrint()"
         class="bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-black px-4 py-2 rounded-md text-xs uppercase tracking-wide transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
-        title="Imprimir apenas o relatório selecionado (Turno ${targetReport.shiftLetter}) em 1 única folha"
+        title="Imprimir apenas o relatório selecionado (Turno ${escapeHtml(normalizedTarget.shiftLetter)}) em 1 única folha"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
         <span>IMPRIMIR</span>
@@ -866,7 +1198,7 @@ export function openReportPdfPrintView(
           pdf.addImage(imgData, 'JPEG', offsetX, offsetY, renderW, renderH, undefined, 'FAST');
         }
 
-        pdf.save('Relatorios_Ciclo_${targetOpKey.replace(/[\/\s]/g, '-')}_Turno_${targetReport.shiftLetter}.pdf');
+        pdf.save(${JSON.stringify(safePrintFileName).replace(/</g, '\\u003c')});
       } catch (err) {
         console.error('Erro ao gerar PDF de página única:', err);
         document.body.classList.remove('pdf-export-mode');

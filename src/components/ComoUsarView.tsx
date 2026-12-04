@@ -58,7 +58,7 @@ const MODULOS_GUIA: ModuleGuide[] = [
   {
     id: 'gestao',
     name: 'Gestão Ferroviária',
-    shortDesc: 'Controle de previsões, aceites, descarga e comparativo digital',
+    shortDesc: 'Controle de previsões, aceites e comparativo digital',
     overview:
       'Módulo principal da operação ferroviária para cadastrar previsões, acompanhar composições em aceite/descarga, importar arquivos da balança dinâmica e realizar o comparativo de vagões.',
     steps: [
@@ -83,7 +83,7 @@ const MODULOS_GUIA: ModuleGuide[] = [
   {
     id: 'relatorio_turno',
     name: 'Relatório de Turno',
-    shortDesc: 'Passagem de turno 07x13, 13x19, 19x01 e 01x07',
+    shortDesc: 'Passagem de turno',
     overview:
       'Espaço dedicado à formalização da passagem de turno da Balança e Portaria, reunindo Posição de Vagões, Status Ferroviário, Fluxo Rodoviário e Observações em uma única folha.',
     steps: [
@@ -113,7 +113,7 @@ const MODULOS_GUIA: ModuleGuide[] = [
   {
     id: 'cameras',
     name: 'Câmeras das Balanças',
-    shortDesc: 'Monitoramento visual das balanças ferroviárias e rodoviárias',
+    shortDesc: 'Monitoramento visual das balanças',
     overview:
       'Central de visualização das câmeras operacionais para apoio na conferência de vagões, locomotivas e fluxo nas balanças dos terminais.',
     steps: [
@@ -132,7 +132,7 @@ const MODULOS_GUIA: ModuleGuide[] = [
   {
     id: 'relatorios',
     name: 'Relatórios',
-    shortDesc: 'Consultas históricas, filtros e acompanhamento consolidado',
+    shortDesc: 'Consultas históricas, consolidados',
     overview:
       'Área analítica para consultar histórico de composições, volumes movimentados por período e consolidados operacionais de TEG e TEAG.',
     steps: [
@@ -214,32 +214,9 @@ export const ComoUsarView: React.FC<ComoUsarViewProps> = ({ onNavigateToTab }) =
               Como Usar o Ferrovia Ativa
             </h1>
             <p className="text-sm text-slate-600 mt-0.5 leading-relaxed">
-              Guia prático com o passo a passo de cada módulo do sistema, organizado de forma simples e direta.
+              Guia prático com o passo a passo do sistema.
             </p>
           </div>
-        </div>
-
-        {/* Busca rápida nos tutoriais */}
-        <div className="relative w-full sm:w-72 shrink-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar módulo ou assunto..."
-            aria-label="Buscar módulo ou assunto"
-            className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#009698] focus:ring-2 focus:ring-[#009698]/15 transition-all"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Limpar busca"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-0.5 rounded cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
         </div>
       </section>
 
@@ -325,8 +302,6 @@ export const ComoUsarView: React.FC<ComoUsarViewProps> = ({ onNavigateToTab }) =
                   <span className="font-mono tabular-nums">
                     Módulo {String(activeIndex + 1).padStart(2, '0')} de {String(MODULOS_GUIA.length).padStart(2, '0')}
                   </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{activeModule.steps.length} passos</span>
                 </div>
                 <h2 className="text-xl font-bold text-[#08213D] tracking-tight mt-0.5">
                   {activeModule.name}

@@ -25,7 +25,13 @@ import { downloadPlanilhaBaseComparativo } from '../utils/exportPlanilhaBaseComp
 import { TrainForecast, TrainAcceptanceLot, RailwayShiftTrainItem, TerminalUnit } from '../types';
 import { DetalhamentoAceiteModal } from './DetalhamentoAceiteModal';
 import { isTrainComparativoOk } from '../utils/wagonAnalysis';
-import { parseBrOrIsoDate } from '../utils/operationalDay';
+import { buildAcceptanceLotsFromTrain } from '../utils/acceptanceLotsBuilder';
+import {
+  parseBrOrIsoDate,
+  getActiveOperationalCycleKey,
+  getCurrentOperationalDayKey,
+  getOperationalCycleRange,
+} from '../utils/operationalDay';
 import { EmblemaGestaoFA } from './EmblemasModulosFA';
 
 interface GestaoFerroviariaProps {
@@ -42,6 +48,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
     trains,
     activeTerminalId,
     shiftReports,
+    operationalCycles,
     acceptTrainForecast,
     acceptCacoForecast,
     updateShiftReportAcceptanceLots,
@@ -83,16 +90,68 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
   const [aceiteCompConfirmed, setAceiteCompConfirmed] = useState<boolean>(false);
   const [aceiteSubmittedAttempt, setAceiteSubmittedAttempt] = useState<boolean>(false);
 
-  // Alerta de validação para datas/horários muito distantes da atual (+ de 2 dias ou horário distante)
+  // Alerta de validação para datas/horários fora do Ciclo Relatório Diário atual (07:00 às 06:59 do dia seguinte)
   const [isDistanceWarningOpen, setIsDistanceWarningOpen] = useState<boolean>(false);
   const [distanceWarningInfo, setDistanceWarningInfo] = useState<{
-    diffDays: number;
-    diffHours: number;
-    diffText: string;
     inputDateStr: string;
-    currentDateStr: string;
+    activeCycleKey: string;
+    cycleRangeStr: string;
+    isBeforeCycle: boolean;
   } | null>(null);
   const [pendingAceiteAction, setPendingAceiteAction] = useState<(() => void) | null>(null);
+
+  const activeOperationalCycleKey = useMemo(
+    () => getActiveOperationalCycleKey(shiftReports, operationalCycles),
+    [shiftReports, operationalCycles]
+  );
+
+  // Validador de ciclo relatório diário atual (07:00 até 06:59 do dia seguinte) para formalização do aceite
+  const checkDateTimeDistance = (dateStr: string, timeStr: string) => {
+    const cleanDate = (dateStr || '').trim();
+    const cleanTime = (timeStr || '').trim();
+    const dateMatch = cleanDate.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const timeMatch = cleanTime.match(/^(\d{1,2}):(\d{2})$/);
+    if (!dateMatch || !timeMatch) {
+      return null;
+    }
+
+    const d = Number(dateMatch[1]);
+    const m = Number(dateMatch[2]);
+    const y = Number(dateMatch[3]);
+    const h = Number(timeMatch[1]);
+    const min = Number(timeMatch[2]);
+    if (m < 1 || m > 12 || d < 1 || d > 31 || h < 0 || h > 23 || min < 0 || min > 59) {
+      return null;
+    }
+
+    const inputDate = new Date(y, m - 1, d, h, min, 0, 0);
+    if (isNaN(inputDate.getTime())) return null;
+
+    // Resolve o Ciclo Relatório Diário atual (início às 07:00 do dia do ciclo até 06:59 do dia seguinte)
+    const activeCycleKey = getActiveOperationalCycleKey(shiftReports, operationalCycles);
+    const { startDate: cycleStart, endDate: cycleEnd, fullRangeLabel } =
+      getOperationalCycleRange(activeCycleKey);
+
+    const inputOpDayKey = getCurrentOperationalDayKey(inputDate);
+    const isOutsideCurrentCycle =
+      inputOpDayKey !== activeCycleKey ||
+      inputDate.getTime() < cycleStart.getTime() ||
+      inputDate.getTime() > cycleEnd.getTime();
+
+    if (isOutsideCurrentCycle) {
+      const formattedTime = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+      const formattedDate = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
+
+      return {
+        inputDateStr: `${formattedDate} às ${formattedTime}`,
+        activeCycleKey,
+        cycleRangeStr: fullRangeLabel,
+        isBeforeCycle: inputDate.getTime() < cycleStart.getTime(),
+      };
+    }
+
+    return null;
+  };
 
   const executeAceiteAction = (action: () => void) => {
     const warning = checkDateTimeDistance(aceiteDate, aceiteTime);
@@ -104,56 +163,6 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
       action();
       setIsAceiteModalOpen(false);
     }
-  };
-
-  // Validador de distância temporal para a formalização do aceite
-  const checkDateTimeDistance = (dateStr: string, timeStr: string) => {
-    if (!dateStr || dateStr.trim().length !== 10 || !timeStr || timeStr.trim().length !== 5) {
-      return null;
-    }
-
-    const [d, m, y] = dateStr.trim().split('/').map(Number);
-    const [h, min] = timeStr.trim().split(':').map(Number);
-    if (!d || !m || !y || isNaN(h) || isNaN(min)) return null;
-
-    const inputDate = new Date(y, m - 1, d, h, min, 0);
-    const now = new Date();
-
-    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const inputMidnight = new Date(y, m - 1, d).getTime();
-
-    // Diferença em dias de calendário
-    const diffDays = Math.round(Math.abs(inputMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
-    // Diferença total em horas
-    const diffMs = Math.abs(inputDate.getTime() - now.getTime());
-    const diffHours = Math.round(diffMs / (1000 * 60 * 60));
-
-    // Validação solicitada: data com + de 2 dias da atual OU horário muito distante do horário atual (> 2 dias ou > 6h no mesmo dia)
-    const isVeryDistantDate = diffDays > 2;
-    const isVeryDistantTime = diffDays > 2 || (diffDays > 0 && diffHours > 24) || (diffDays === 0 && diffHours >= 6);
-
-    if (isVeryDistantDate || isVeryDistantTime) {
-      const isPast = inputDate.getTime() < now.getTime();
-      let diffText = '';
-      if (diffDays > 0) {
-        diffText = `${diffDays} dia(s) ${isPast ? 'no passado' : 'no futuro'} (aprox. ${diffHours}h de diferença)`;
-      } else {
-        diffText = `${diffHours} hora(s) de diferença em relação ao momento atual (${isPast ? 'no passado' : 'no futuro'})`;
-      }
-
-      const nowFormattedDate = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-      const nowFormattedTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-      return {
-        diffDays,
-        diffHours,
-        diffText,
-        inputDateStr: `${dateStr} às ${timeStr}`,
-        currentDateStr: `${nowFormattedDate} às ${nowFormattedTime}`,
-      };
-    }
-
-    return null;
   };
 
   // Helper to validate time is real (00:00 to 23:59)
@@ -293,6 +302,9 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
     const timeHHMM = `${hours}:${minutes}`;
 
     setIsAceiteModalOpen(true);
+    setIsDistanceWarningOpen(false);
+    setDistanceWarningInfo(null);
+    setPendingAceiteAction(null);
     setAceiteType('TREM');
     setAceiteSubmittedAttempt(false);
     
@@ -301,7 +313,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
     setSelectedTrainId(''); // Não vir nenhum trem pré-selecionado ao abrir o modal
     setAceiteCompConfirmed(false);
 
-    setAceiteDate('');
+    setAceiteDate(dateBr);
     setAceiteTime('');
     setCacoTerminal('');
     setCacoTrainCode('');
@@ -335,12 +347,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const year = now.getFullYear();
     setAceiteDate(`${day}/${month}/${year}`);
-    // Preenche horário sugerido com o horário de previsão de encoste se existir
-    const suggestedTime =
-      docEval.dockingTime && docEval.dockingTime !== '--:--'
-        ? docEval.dockingTime
-        : train.dockingTime || '';
-    setAceiteTime(suggestedTime);
+    setAceiteTime('');
   };
 
   // Detalhamento de Aceite Modal State (Sincronizado com Relatórios de Turno)
@@ -370,25 +377,12 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
         Boolean(t.acceptanceTime);
 
       if (isEmDescarga && t.trainStatus !== 'CONCLUIDO') {
-        const key = `${t.trainCode}_${t.client || ''}_${t.acceptanceTime || ''}`;
         const alreadyExists = lots.some(
           (l) => l.trainCode.trim().toUpperCase() === t.trainCode.trim().toUpperCase()
         );
         if (!alreadyExists) {
-          lots.push({
-            id: `lot-gen-${t.id}`,
-            terminalUnit: t.terminalUnit || (t.terminalId === 'term-teag' ? 'TEAG' : 'TEG'),
-            trainCode: t.trainCode,
-            date: t.acceptanceDate || new Date().toLocaleDateString('pt-BR'),
-            acceptanceTime: t.acceptanceTime || t.dockingTime || '',
-            product: t.commodity,
-            railroad: t.railroad,
-            client: t.client || '',
-            wagonsCount: t.wagonsCount || t.wagons?.length || 0,
-            originName: t.origin || '',
-            cnpjTransbordo: '',
-            transshipmentTerminal: '',
-          });
+          const generatedLots = buildAcceptanceLotsFromTrain(t, t.acceptanceDate, t.acceptanceTime);
+          lots.push(...generatedLots);
         }
       }
     });
@@ -552,6 +546,29 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
     const isOk = isConfOk && isTypOk && isConfrOk && isCompOk;
     const dockingInfo = getDockingTimeInfo(train, reportItem);
 
+    const isTrainAcceptedAuthoritative =
+      train.trainStatus === 'EM_DESCARGA' ||
+      train.trainStatus === 'CONCLUIDO' ||
+      train.shiftDocStatus === 'ACEITE' ||
+      Boolean(train.acceptanceTime && train.acceptanceTime.trim());
+
+    const resolvedShiftDocStatus = isTrainAcceptedAuthoritative
+      ? 'ACEITE'
+      : (reportItem?.docStatus || train.shiftDocStatus);
+
+    const resolvedDockingTime =
+      isTrainAcceptedAuthoritative && train.acceptanceTime?.trim()
+        ? train.acceptanceTime.trim()
+        : dockingInfo.time;
+
+    const rawClient = reportItem
+      ? (reportItem.client || '').trim()
+      : (train.client || '').trim();
+    const cleanClient = rawClient.toLowerCase() === 'geral' ? '' : rawClient;
+    const rawRailroad = reportItem
+      ? (reportItem.railroad || '').trim()
+      : (train.railroad || '').trim();
+
     return {
       isOk,
       conf: isConfOk ? 'OK' : 'PENDENTE',
@@ -560,14 +577,16 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
       confr: isConfrOk ? 'OK' : 'PENDENTE',
       reportItem,
       trainCode: reportItem?.trainCode || train.trainCode,
-      dockingTime: dockingInfo.time,
-      dockingInfo,
-      client: reportItem?.client || train.client,
-      railroad: reportItem?.railroad || train.railroad,
+      dockingTime: resolvedDockingTime,
+      dockingInfo: isTrainAcceptedAuthoritative && train.acceptanceTime?.trim()
+        ? { ...dockingInfo, time: train.acceptanceTime.trim(), isFromPreviousReport: false }
+        : dockingInfo,
+      client: cleanClient,
+      railroad: rawRailroad,
       commodity: reportItem?.commodity || train.commodity,
-      wagonsCount: reportItem?.wagonsCount || train.wagonsCount,
+      wagonsCount: isCompOk ? train.wagons.length : (reportItem?.wagonsCount || train.wagonsCount),
       terminalUnit: reportItem?.terminalUnit || train.terminalUnit,
-      shiftDocStatus: reportItem?.docStatus || train.shiftDocStatus,
+      shiftDocStatus: resolvedShiftDocStatus,
       docArrivalTime: reportItem?.docArrivalTime || train.shiftDocArrivalTime,
     };
   };
@@ -630,9 +649,10 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
     const shiftDocStatus = docEval.shiftDocStatus;
 
     const isAccepted =
-      shiftDocStatus === 'ACEITE' ||
-      (shiftDocStatus !== 'ANTECIPAÇÃO' && shiftDocStatus !== 'S/DOC' &&
-        (train.trainStatus === 'EM_DESCARGA' || Boolean(train.acceptanceTime)));
+      train.trainStatus === 'EM_DESCARGA' ||
+      train.shiftDocStatus === 'ACEITE' ||
+      Boolean(train.acceptanceTime && train.acceptanceTime.trim()) ||
+      shiftDocStatus === 'ACEITE';
 
     if (isAccepted) {
       emDescarga.push(train);
@@ -642,15 +662,17 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
   });
 
   // Separate EM DESCARGA by Terminals (TEG vs TEAG)
-  const emDescargaTeg = emDescarga.filter(
-    (t) => t.terminalUnit === 'TEG' || t.terminalId === 'term-teg' || t.terminalName?.includes('TEG')
-  );
-  const emDescargaTeag = emDescarga.filter(
-    (t) => t.terminalUnit === 'TEAG' || t.terminalId === 'term-teag' || t.terminalName?.includes('TEAG')
-  );
-  const emDescargaOutros = emDescarga.filter(
-    (t) => !emDescargaTeg.includes(t) && !emDescargaTeag.includes(t)
-  );
+  const getResolvedTerminal = (t: TrainForecast): 'TEG' | 'TEAG' | 'OUTROS' => {
+    const unit = t.terminalUnit || (t.terminalId === 'term-teag' ? 'TEAG' : t.terminalId === 'term-teg' ? 'TEG' : undefined);
+    if (unit === 'TEAG') return 'TEAG';
+    if (unit === 'TEG') return 'TEG';
+    if (t.terminalName?.includes('TEAG')) return 'TEAG';
+    if (t.terminalName?.includes('TEG')) return 'TEG';
+    return 'OUTROS';
+  };
+  const emDescargaTeg = emDescarga.filter((t) => getResolvedTerminal(t) === 'TEG');
+  const emDescargaTeag = emDescarga.filter((t) => getResolvedTerminal(t) === 'TEAG');
+  const emDescargaOutros = emDescarga.filter((t) => getResolvedTerminal(t) === 'OUTROS');
 
   const railroadsList = Array.from(new Set(trains.map((t) => (t.railroad || '').toUpperCase()).filter(Boolean)));
 
@@ -761,6 +783,9 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
             (l) => l.trainCode.trim().toUpperCase() === train.trainCode.trim().toUpperCase()
           );
 
+          const resolvedClient = acceptanceLot?.client?.trim() || docEval.client || '';
+          const resolvedRailroad = docEval.railroad || '';
+
           return (
             <div className="grid grid-cols-3 gap-2 bg-slate-50/90 border border-slate-200/80 p-2.5 rounded-lg text-[11px]">
               <div>
@@ -771,14 +796,14 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
               </div>
               <div>
                 <span className="text-[10px] text-slate-500 font-bold uppercase block tracking-wider">Cliente:</span>
-                <span className="text-slate-800 font-bold block truncate">
-                  {acceptanceLot?.client || docEval.client || train.client || 'N/A'}
+                <span className={`block truncate ${resolvedClient ? 'text-slate-800 font-bold' : 'text-slate-400 italic font-medium'}`}>
+                  {resolvedClient || 'Não informado'}
                 </span>
               </div>
               <div>
                 <span className="text-[10px] text-slate-500 font-bold uppercase block tracking-wider">Ferrovia:</span>
-                <strong className="text-slate-900 font-bold block truncate uppercase">
-                  {docEval.railroad || train.railroad}
+                <strong className={`block truncate ${resolvedRailroad ? 'text-slate-900 font-bold uppercase' : 'text-slate-400 italic font-medium'}`}>
+                  {resolvedRailroad || 'Não informado'}
                 </strong>
               </div>
             </div>
@@ -977,6 +1002,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                 {antecipacao.map((train) => {
                   const docEval = evaluateDocStatus(train);
+                  const isSdoc = (docEval.shiftDocStatus || '').trim().toUpperCase() === 'S/DOC';
                   const terminalUnit =
                     docEval.terminalUnit ||
                     train.terminalUnit ||
@@ -1012,7 +1038,15 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                         </div>
 
                         {/* Automatic Doc Status Badge */}
-                        {docEval.isOk ? (
+                        {isSdoc ? (
+                          <span
+                            title="(Status S/DOC)"
+                            className="bg-rose-100 text-rose-950 border border-rose-400 text-[10px] font-black px-2.5 py-1 rounded-md flex items-center gap-1.5 uppercase shadow-2xs"
+                          >
+                            <AlertTriangle className="w-3.5 h-3.5 text-rose-700 shrink-0" />
+                            S/DOC RECEBIDA
+                          </span>
+                        ) : docEval.isOk ? (
                           <span className="bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-black px-2.5 py-1 rounded-md flex items-center gap-1.5 uppercase shadow-2xs">
                             <FileCheck2 className="w-3.5 h-3.5 text-emerald-700" />
                             DOC OK
@@ -1071,14 +1105,14 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                         </div>
                         <div>
                           <span className="text-[10px] text-slate-500 font-bold uppercase block tracking-wider">Cliente:</span>
-                          <span className="text-slate-800 font-bold block truncate">
-                            {docEval.client || train.client || 'N/A'}
+                          <span className={`block truncate ${docEval.client ? 'text-slate-800 font-bold' : 'text-slate-400 italic font-medium'}`}>
+                            {docEval.client || 'Não informado'}
                           </span>
                         </div>
                         <div>
                           <span className="text-[10px] text-slate-500 font-bold uppercase block tracking-wider">Ferrovia:</span>
-                          <strong className="text-slate-900 font-bold block truncate uppercase">
-                            {docEval.railroad || train.railroad}
+                          <strong className={`block truncate ${docEval.railroad ? 'text-slate-900 font-bold uppercase' : 'text-slate-400 italic font-medium'}`}>
+                            {docEval.railroad || 'Não informado'}
                           </strong>
                         </div>
                       </div>
@@ -1192,7 +1226,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                             {train.terminalUnit || 'TEG'}
                           </span>
                           <span className="bg-slate-100 text-slate-800 border border-slate-200 text-[10px] font-mono font-black px-2 py-0.5 rounded uppercase shadow-2xs">
-                            {train.railroad}
+                            {train.railroad || 'Não informado'}
                           </span>
                         </div>
 
@@ -1387,10 +1421,6 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                                 onClick={() => {
                                   setSelectedTrainId(t.id);
                                   setAceiteCompConfirmed(false);
-                                  const doc = evaluateDocStatus(t);
-                                  if (doc.dockingTime && doc.dockingTime !== '--:--') {
-                                    setAceiteTime(doc.dockingTime);
-                                  }
                                 }}
                                 className={`p-2.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between gap-3 ${
                                   isSelected
@@ -1408,7 +1438,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                                     </span>
                                   </div>
                                   <div className="text-slate-700 text-xs font-semibold truncate">
-                                    <span>{t.railroad}</span> • <span className="font-mono font-bold">{t.wagonsCount} vagões</span> • <span className="text-slate-500">{formatCommodityDisplay(t.commodity)}</span>
+                                    <span>{evaluateDocStatus(t).railroad || 'Não informado'}</span> • <span className="font-mono font-bold">{t.wagonsCount} vagões</span> • <span className="text-slate-500">{formatCommodityDisplay(t.commodity)}</span>
                                   </div>
                                 </div>
                               </div>
@@ -1635,57 +1665,84 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
 
                 const showDateError = aceiteSubmittedAttempt && (!aceiteDate.trim() || !isDateValid);
                 const showTimeError = aceiteSubmittedAttempt && (!aceiteTime.trim() || !isTimeValid);
+                const liveDistanceWarning =
+                  isDateValid && isTimeValid ? checkDateTimeDistance(aceiteDate, aceiteTime) : null;
 
                 return (
-                  <div className="grid grid-cols-2 gap-3 pt-1 border-t border-slate-100">
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-slate-700 font-extrabold uppercase tracking-wider text-[10px] flex items-center gap-1">
-                          <Calendar className="w-3 h-3 text-slate-500" />
-                          <span>Data de Aceite <span className="text-rose-600">*</span>:</span>
-                        </label>
+                  <div className="space-y-2 pt-1 border-t border-slate-100">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-slate-700 font-extrabold uppercase tracking-wider text-[10px] flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-slate-500" />
+                            <span>Data de Aceite <span className="text-rose-600">*</span>:</span>
+                          </label>
+                        </div>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={10}
+                          value={aceiteDate}
+                          onChange={handleAceiteDateChange}
+                          placeholder="DD/MM/AAAA"
+                          className={`w-full px-3 py-2 bg-slate-50 border rounded-lg text-slate-900 font-mono font-bold focus:outline-none focus:ring-2 ${
+                            showDateError
+                              ? 'border-rose-400 focus:ring-rose-500 bg-rose-50/30'
+                              : liveDistanceWarning
+                              ? 'border-amber-400 focus:ring-amber-500 bg-amber-50/40'
+                              : 'border-slate-300 focus:ring-emerald-500'
+                          }`}
+                        />
+                        {showDateError && (
+                          <span className="text-[10px] text-rose-600 font-semibold mt-0.5 block">
+                            {!aceiteDate.trim() ? 'Obrigatório' : 'Data incompleta (DD/MM/AAAA)'}
+                          </span>
+                        )}
                       </div>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={10}
-                        value={aceiteDate}
-                        onChange={handleAceiteDateChange}
-                        placeholder="DD/MM/AAAA"
-                        className={`w-full px-3 py-2 bg-slate-50 border rounded-lg text-slate-900 font-mono font-bold focus:outline-none focus:ring-2 ${
-                          showDateError ? 'border-rose-400 focus:ring-rose-500 bg-rose-50/30' : 'border-slate-300 focus:ring-emerald-500'
-                        }`}
-                      />
-                      {showDateError && (
-                        <span className="text-[10px] text-rose-600 font-semibold mt-0.5 block">
-                          {!aceiteDate.trim() ? 'Obrigatório' : 'Data incompleta (DD/MM/AAAA)'}
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-slate-700 font-extrabold uppercase tracking-wider text-[10px] flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-slate-500" />
-                          <span>Horário de Aceite <span className="text-rose-600">*</span>:</span>
-                        </label>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-slate-700 font-extrabold uppercase tracking-wider text-[10px] flex items-center gap-1">
+                            <Clock className="w-3 h-3 text-slate-500" />
+                            <span>Horário de Aceite <span className="text-rose-600">*</span>:</span>
+                          </label>
+                        </div>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={5}
+                          value={aceiteTime}
+                          onChange={handleAceiteTimeChange}
+                          placeholder="HH:MM"
+                          className={`w-full px-3 py-2 bg-slate-50 border rounded-lg text-slate-900 font-mono font-bold focus:outline-none focus:ring-2 ${
+                            showTimeError
+                              ? 'border-rose-400 focus:ring-rose-500 bg-rose-50/30'
+                              : liveDistanceWarning
+                              ? 'border-amber-400 focus:ring-amber-500 bg-amber-50/40'
+                              : 'border-slate-300 focus:ring-emerald-500'
+                          }`}
+                        />
+                        {showTimeError && (
+                          <span className="text-[10px] text-rose-600 font-semibold mt-0.5 block">
+                            {!aceiteTime.trim() ? 'Obrigatório' : 'Horário inválido (máx. 23:59)'}
+                          </span>
+                        )}
                       </div>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={5}
-                        value={aceiteTime}
-                        onChange={handleAceiteTimeChange}
-                        placeholder="HH:MM"
-                        className={`w-full px-3 py-2 bg-slate-50 border rounded-lg text-slate-900 font-mono font-bold focus:outline-none focus:ring-2 ${
-                          showTimeError ? 'border-rose-400 focus:ring-rose-500 bg-rose-50/30' : 'border-slate-300 focus:ring-emerald-500'
-                        }`}
-                      />
-                      {showTimeError && (
-                        <span className="text-[10px] text-rose-600 font-semibold mt-0.5 block">
-                          {!aceiteTime.trim() ? 'Obrigatório' : 'Horário inválido (máx. 23:59)'}
-                        </span>
-                      )}
                     </div>
+
+                    {liveDistanceWarning && (
+                      <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-xl flex items-start gap-2 text-amber-950">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div className="text-[11px] leading-snug">
+                          <span className="font-black uppercase tracking-wide text-amber-900 block">
+                            DATA DE ACEITE DISTANTE
+                          </span>
+                          <span>
+                            O aceite <strong className="font-mono">{liveDistanceWarning.inputDateStr}</strong> não pertence ao Ciclo Relatório Diário atual (
+                            <strong className="font-mono">{liveDistanceWarning.cycleRangeStr}</strong>).
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })()}
@@ -1764,6 +1821,10 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                       executeAceiteAction(() => {
                         if (selTrain) {
                           acceptTrainForecast(selTrain.id, aceiteDate, aceiteTime);
+                          showToast(
+                            `Encoste registrado! Trem ${selTrain.trainCode} movido para EM DESCARGA (ACEITE).`,
+                            'success'
+                          );
                         }
                       });
                     }}
@@ -1817,7 +1878,9 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 space-y-2 text-slate-800">
                 <p className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>A data inserida de aceite ultrapassa o horário de fechamento/ciclo diário.</span>
+                  <span>
+                    A data/horário de aceite não pertence ao Ciclo Relatório Diário atual — {distanceWarningInfo.activeCycleKey || activeOperationalCycleKey} (07:00h às 06:59h).
+                  </span>
                 </p>
               </div>
 
@@ -1825,6 +1888,10 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                 <div className="flex justify-between items-center py-1 border-b border-slate-200">
                   <span className="text-slate-500 font-sans font-semibold">Data / Horário Imputado:</span>
                   <span className="font-black text-rose-700">{distanceWarningInfo.inputDateStr}</span>
+                </div>
+                <div className="flex justify-between items-center py-1">
+                  <span className="text-slate-500 font-sans font-semibold">Ciclo Atual ({distanceWarningInfo.activeCycleKey || activeOperationalCycleKey}):</span>
+                  <span className="font-bold text-slate-800">{distanceWarningInfo.cycleRangeStr}</span>
                 </div>
               </div>
 

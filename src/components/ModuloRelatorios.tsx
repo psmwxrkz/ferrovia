@@ -26,6 +26,7 @@ import {
 import { useRailway } from '../context/RailwayContext';
 import { useAuth } from '../context/AuthContext';
 import { EmblemaRelatoriosFA } from './EmblemasModulosFA';
+import { BrazilianDateInput } from './BrazilianDateInput';
 import {
   TrainForecast,
   TrainAcceptanceLot,
@@ -763,17 +764,17 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                 <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
                   Data Inicial
                 </label>
-                <input
-                  type="date"
+                <BrazilianDateInput
                   value={startDateFilter}
-                  onChange={(e) => {
-                    setStartDateFilter(e.target.value);
+                  onChange={(iso) => {
+                    setStartDateFilter(iso);
                     setActiveQuickPeriod('CUSTOM');
                     setCompPage(1);
                     setCyclePage(1);
                     setLogPage(1);
                   }}
-                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:border-[#009698]"
+                  ariaLabel="Data Inicial"
+                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#009698]"
                 />
               </div>
 
@@ -782,17 +783,17 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                 <label className="block text-[10px] font-mono font-bold text-slate-500 uppercase mb-1">
                   Data Final
                 </label>
-                <input
-                  type="date"
+                <BrazilianDateInput
                   value={endDateFilter}
-                  onChange={(e) => {
-                    setEndDateFilter(e.target.value);
+                  onChange={(iso) => {
+                    setEndDateFilter(iso);
                     setActiveQuickPeriod('CUSTOM');
                     setCompPage(1);
                     setCyclePage(1);
                     setLogPage(1);
                   }}
-                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:border-[#009698]"
+                  ariaLabel="Data Final"
+                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#009698]"
                 />
               </div>
 
@@ -1350,7 +1351,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                                   {cycle.opDateKey}
                                 </div>
                                 <div className="text-[10px] font-mono text-slate-500">
-                                  Ciclo 07:00 às 07:00
+                                  Ciclo 07:00 às 06:59
                                 </div>
                               </td>
 

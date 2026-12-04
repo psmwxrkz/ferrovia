@@ -14,7 +14,7 @@ import { WagonItem } from '../types';
 import {
   parseBalancaDinamicaFile,
   DynamicScaleParseResult,
-  normalizePlate,
+  getPlateMatchKeys,
 } from '../utils/balancaDinamicaParser';
 
 interface ImportBalancaDinamicaModalProps {
@@ -100,27 +100,49 @@ export const ImportBalancaDinamicaModal: React.FC<ImportBalancaDinamicaModalProp
     }
   };
 
-  // Mapeamento e correspondência de placas
-  // Cria mapa dos vagões da planilha da balança
-  const scalePlatesMap = new Map<string, number>();
+  // Mapeamento em camadas de prioridade para correspondência exata das placas (Coluna E -> Coluna W)
+  const exactPlateMap = new Map<string, number>();
+  const basePlateMap = new Map<string, number>();
+  const exactDigitsMap = new Map<string, number>();
+  const baseDigitsMap = new Map<string, number>();
+
   if (parseResult) {
     parseResult.wagons.forEach((w) => {
-      if (w.cleanPlate && w.capturedWeightKg > 0) {
-        scalePlatesMap.set(w.cleanPlate, w.capturedWeightKg);
+      if (!w.cleanPlate || w.capturedWeightKg <= 0) return;
 
-        // Se terminar com hífen + número ex: HPT753528-7 ou se tiver dígito verificador,
-        // armazena também versão sem o dígito caso o comparativo esteja sem
-        if (w.cleanPlate.length >= 8) {
-          const baseWithoutDigit = w.cleanPlate.slice(0, -1);
-          if (!scalePlatesMap.has(baseWithoutDigit)) {
-            scalePlatesMap.set(baseWithoutDigit, w.capturedWeightKg);
-          }
-        }
+      const keys = getPlateMatchKeys(w.rawPlate);
+
+      if (keys.exact) {
+        exactPlateMap.set(keys.exact, w.capturedWeightKg);
+      }
+      if (keys.exactNoLeadingZeros && !exactPlateMap.has(keys.exactNoLeadingZeros)) {
+        exactPlateMap.set(keys.exactNoLeadingZeros, w.capturedWeightKg);
+      }
+
+      if (keys.base && !basePlateMap.has(keys.base)) {
+        basePlateMap.set(keys.base, w.capturedWeightKg);
+      }
+      if (keys.baseNoLeadingZeros && !basePlateMap.has(keys.baseNoLeadingZeros)) {
+        basePlateMap.set(keys.baseNoLeadingZeros, w.capturedWeightKg);
+      }
+
+      if (keys.exactDigits.length >= 5 && !exactDigitsMap.has(keys.exactDigits)) {
+        exactDigitsMap.set(keys.exactDigits, w.capturedWeightKg);
+      }
+      if (keys.digitsNoLeadingZeros.length >= 5 && !exactDigitsMap.has(keys.digitsNoLeadingZeros)) {
+        exactDigitsMap.set(keys.digitsNoLeadingZeros, w.capturedWeightKg);
+      }
+
+      if (keys.baseDigits.length >= 5 && !baseDigitsMap.has(keys.baseDigits)) {
+        baseDigitsMap.set(keys.baseDigits, w.capturedWeightKg);
+      }
+      if (keys.baseDigitsNoLeadingZeros.length >= 5 && !baseDigitsMap.has(keys.baseDigitsNoLeadingZeros)) {
+        baseDigitsMap.set(keys.baseDigitsNoLeadingZeros, w.capturedWeightKg);
       }
     });
   }
 
-  // Compara com os vagões do comparativo
+  // Compara com os vagões do comparativo seguindo prioridade estrita
   const matchedList: Array<{
     wagon: WagonItem;
     matchedPlate: string;
@@ -132,30 +154,54 @@ export const ImportBalancaDinamicaModal: React.FC<ImportBalancaDinamicaModalProp
 
   if (parseResult) {
     wagons.forEach((w) => {
-      const cleanWagonPlate = normalizePlate(w.wagonNumber);
-      const cleanWagonBase = cleanWagonPlate.length >= 8 ? cleanWagonPlate.slice(0, -1) : cleanWagonPlate;
+      const wKeys = getPlateMatchKeys(w.wagonNumber);
 
       let foundWeight: number | undefined = undefined;
       let matchedKey = '';
 
-      if (scalePlatesMap.has(cleanWagonPlate)) {
-        foundWeight = scalePlatesMap.get(cleanWagonPlate);
-        matchedKey = cleanWagonPlate;
-      } else if (scalePlatesMap.has(cleanWagonBase)) {
-        foundWeight = scalePlatesMap.get(cleanWagonBase);
-        matchedKey = cleanWagonBase;
-      } else {
-        // Tenta buscar por substring se for apenas número de série
-        const digitsOnly = cleanWagonPlate.replace(/[^\d]/g, '');
-        if (digitsOnly.length >= 5) {
-          for (const [sPlate, sWeight] of scalePlatesMap.entries()) {
-            if (sPlate.includes(digitsOnly)) {
-              foundWeight = sWeight;
-              matchedKey = sPlate;
-              break;
-            }
-          }
-        }
+      // 1. Correspondência exata com prefixo + número + dígito verificador
+      if (wKeys.exact && exactPlateMap.has(wKeys.exact)) {
+        foundWeight = exactPlateMap.get(wKeys.exact);
+        matchedKey = wKeys.exact;
+      } else if (wKeys.exactNoLeadingZeros && exactPlateMap.has(wKeys.exactNoLeadingZeros)) {
+        foundWeight = exactPlateMap.get(wKeys.exactNoLeadingZeros);
+        matchedKey = wKeys.exactNoLeadingZeros;
+      }
+      // 2. Correspondência com prefixo + número base (ignorando eventual ausência/presença do dígito verificador)
+      else if (wKeys.base && basePlateMap.has(wKeys.base)) {
+        foundWeight = basePlateMap.get(wKeys.base);
+        matchedKey = wKeys.base;
+      } else if (wKeys.exact && basePlateMap.has(wKeys.exact)) {
+        foundWeight = basePlateMap.get(wKeys.exact);
+        matchedKey = wKeys.exact;
+      } else if (wKeys.base && exactPlateMap.has(wKeys.base)) {
+        foundWeight = exactPlateMap.get(wKeys.base);
+        matchedKey = wKeys.base;
+      } else if (wKeys.baseNoLeadingZeros && basePlateMap.has(wKeys.baseNoLeadingZeros)) {
+        foundWeight = basePlateMap.get(wKeys.baseNoLeadingZeros);
+        matchedKey = wKeys.baseNoLeadingZeros;
+      }
+      // 3. Correspondência pela numeração completa (quando o prefixo difere ou está ausente)
+      else if (wKeys.exactDigits.length >= 5 && exactDigitsMap.has(wKeys.exactDigits)) {
+        foundWeight = exactDigitsMap.get(wKeys.exactDigits);
+        matchedKey = wKeys.exactDigits;
+      } else if (wKeys.digitsNoLeadingZeros.length >= 5 && exactDigitsMap.has(wKeys.digitsNoLeadingZeros)) {
+        foundWeight = exactDigitsMap.get(wKeys.digitsNoLeadingZeros);
+        matchedKey = wKeys.digitsNoLeadingZeros;
+      }
+      // 4. Correspondência pela numeração base sem dígito verificador
+      else if (wKeys.baseDigits.length >= 5 && baseDigitsMap.has(wKeys.baseDigits)) {
+        foundWeight = baseDigitsMap.get(wKeys.baseDigits);
+        matchedKey = wKeys.baseDigits;
+      } else if (wKeys.exactDigits.length >= 5 && baseDigitsMap.has(wKeys.exactDigits)) {
+        foundWeight = baseDigitsMap.get(wKeys.exactDigits);
+        matchedKey = wKeys.exactDigits;
+      } else if (wKeys.baseDigits.length >= 5 && exactDigitsMap.has(wKeys.baseDigits)) {
+        foundWeight = exactDigitsMap.get(wKeys.baseDigits);
+        matchedKey = wKeys.baseDigits;
+      } else if (wKeys.baseDigitsNoLeadingZeros.length >= 5 && baseDigitsMap.has(wKeys.baseDigitsNoLeadingZeros)) {
+        foundWeight = baseDigitsMap.get(wKeys.baseDigitsNoLeadingZeros);
+        matchedKey = wKeys.baseDigitsNoLeadingZeros;
       }
 
       if (foundWeight !== undefined && foundWeight > 0) {

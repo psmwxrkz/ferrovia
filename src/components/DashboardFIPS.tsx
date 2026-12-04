@@ -402,7 +402,7 @@ export const DashboardFIPS: React.FC<DashboardFIPSProps> = ({
 
                     {activeDischargeInTerminal.length === 0 ? (
                       <div className="bg-slate-50 rounded-lg p-2.5 text-center text-xs text-slate-500 border border-slate-100">
-                        Nenhum trem em descarga neste terminal no momento.
+                        Nenhum trem em descarga para o terminal {isTeg ? 'TEG' : 'TEAG'}.
                       </div>
                     ) : (
                       <div className="space-y-2">
@@ -426,11 +426,11 @@ export const DashboardFIPS: React.FC<DashboardFIPSProps> = ({
                                       {train.trainCode}
                                     </span>
                                     <span className="text-[10px] bg-slate-200 text-slate-700 px-1 py-0.2 rounded font-mono">
-                                      {train.railroad}
+                                      {train.railroad || 'Não informado'}
                                     </span>
                                   </div>
                                   <span className="text-[11px] text-slate-500 block">
-                                    {train.client} • {train.commodity}
+                                    {(train.client && train.client.trim().toLowerCase() !== 'geral' ? train.client : 'Não informado')} • {train.commodity}
                                   </span>
                                 </div>
                               </div>
@@ -475,7 +475,7 @@ export const DashboardFIPS: React.FC<DashboardFIPSProps> = ({
 
                     {terminalForecastTrains.length === 0 ? (
                       <div className="bg-slate-50 rounded-lg p-2.5 text-center text-xs text-slate-500 border border-slate-100">
-                        Nenhuma previsão para este terminal.
+                        Nenhum trem previsto para o terminal {isTeg ? 'TEG' : 'TEAG'}.
                       </div>
                     ) : (
                       <div className="space-y-2">
@@ -503,22 +503,28 @@ export const DashboardFIPS: React.FC<DashboardFIPSProps> = ({
                                       {train.trainCode}
                                     </span>
                                     <span className="text-[10px] bg-orange-100 text-orange-800 px-1.5 py-0.2 rounded font-mono font-bold border border-orange-200">
-                                      {train.railroad}
+                                      {(reportItem ? (reportItem.railroad || '').trim() : (train.railroad || '').trim()) || 'Não informado'}
                                     </span>
                                   </div>
                                   <span className="text-[11px] text-slate-600 block">
-                                    {train.client} • {train.commodity}
+                                    {(() => {
+                                      const raw = reportItem ? (reportItem.client || '').trim() : (train.client || '').trim();
+                                      return raw && raw.toLowerCase() !== 'geral' ? raw : 'Não informado';
+                                    })()} • {train.commodity}
                                   </span>
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-3">
-                                <div className="text-right text-xs">
-                                  <span className="font-mono font-bold text-orange-950 block">
-                                    {totalWagons} vagões
+                              <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                                  <span className="inline-flex items-baseline gap-1 px-2.5 py-1 rounded-md bg-white border border-slate-200/90 shadow-2xs font-mono text-xs font-black text-slate-800">
+                                    {totalWagons}
+                                    <span className="text-[10px] font-semibold text-slate-500">vagões</span>
                                   </span>
-                                  <span className="text-[10px] text-orange-700 font-mono block">
-                                    Previsão: {dockingTime}
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100/90 border border-slate-200/90 font-mono text-[11px] text-slate-600">
+                                    <Clock className="w-3 h-3 text-teal-600 shrink-0" />
+                                    <span className="text-[10px] font-sans font-semibold text-slate-500">Previsão:</span>
+                                    <strong className="font-black text-slate-900">{dockingTime}</strong>
                                   </span>
                                 </div>
                               </div>

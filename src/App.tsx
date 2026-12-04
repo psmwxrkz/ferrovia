@@ -170,8 +170,8 @@ function AppContent() {
       />
 
       {/* High Density Sub Navigation Bar */}
-      <nav className="h-10 bg-white border-b border-slate-300 flex items-center px-4 shrink-0 shadow-2xs z-30 sticky top-[69px] overflow-x-auto">
-        <div className="max-w-7xl w-full mx-auto flex items-center justify-between gap-2">
+      <nav className="h-10 bg-white border-b border-slate-300 flex items-center px-4 shrink-0 shadow-2xs z-30 sticky top-[69px] overflow-hidden">
+        <div className="max-w-7xl w-full h-full mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2 h-full text-xs font-bold shrink-0">
             <button
               onClick={() => {
@@ -179,7 +179,7 @@ function AppContent() {
                 setSelectedTrainForComparative(null);
                 setAutoExpandCycleTrigger(0);
               }}
-              className={`flex items-center gap-1.5 h-10 px-3 border-b-2 transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 h-full px-3 border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'dashboard' && !selectedTrainForComparative
                   ? 'border-[#009698] text-[#08213D] bg-cyan-50/70 font-black shadow-2xs'
                   : 'border-transparent text-slate-600 hover:text-[#08213D] hover:bg-slate-50 font-bold'
@@ -195,7 +195,7 @@ function AppContent() {
                 setSelectedTrainForComparative(null);
                 setAutoExpandCycleTrigger(0);
               }}
-              className={`flex items-center gap-1.5 h-10 px-3 border-b-2 transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 h-full px-3 border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'gestao' && !selectedTrainForComparative
                   ? 'border-[#009698] text-[#08213D] bg-cyan-50/70 font-black shadow-2xs'
                   : 'border-transparent text-slate-600 hover:text-[#08213D] hover:bg-slate-50 font-bold'
@@ -211,7 +211,7 @@ function AppContent() {
                 setSelectedTrainForComparative(null);
                 setAutoExpandCycleTrigger(0);
               }}
-              className={`flex items-center gap-1.5 h-10 px-3 border-b-2 transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 h-full px-3 border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'relatorio_turno' && !selectedTrainForComparative
                   ? 'border-[#009698] text-[#08213D] bg-cyan-50/70 font-black shadow-2xs'
                   : 'border-transparent text-slate-600 hover:text-[#08213D] hover:bg-slate-50 font-bold'
@@ -227,7 +227,7 @@ function AppContent() {
                 setSelectedTrainForComparative(null);
                 setAutoExpandCycleTrigger(0);
               }}
-              className={`flex items-center gap-1.5 h-10 px-3 border-b-2 transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 h-full px-3 border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'cameras' && !selectedTrainForComparative
                   ? 'border-[#009698] text-[#08213D] bg-cyan-50/70 font-black shadow-2xs'
                   : 'border-transparent text-slate-600 hover:text-[#08213D] hover:bg-slate-50 font-bold'
@@ -243,7 +243,7 @@ function AppContent() {
                 setSelectedTrainForComparative(null);
                 setAutoExpandCycleTrigger(0);
               }}
-              className={`flex items-center gap-1.5 h-10 px-3 border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 h-full px-3 border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'relatorios' && !selectedTrainForComparative
                   ? 'border-[#009698] text-[#08213D] bg-cyan-50/70 font-black shadow-2xs'
                   : 'border-transparent text-slate-600 hover:text-[#08213D] hover:bg-slate-50 font-bold'
@@ -260,7 +260,7 @@ function AppContent() {
               setSelectedTrainForComparative(null);
               setAutoExpandCycleTrigger(0);
             }}
-            className={`flex items-center gap-1.5 h-10 px-3 border-b-2 text-xs transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1.5 h-full px-3 border-b-2 text-xs transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'como_usar' && !selectedTrainForComparative
                 ? 'border-[#009698] text-[#08213D] bg-cyan-50/70 font-black shadow-2xs'
                 : 'border-transparent text-slate-600 hover:text-[#08213D] hover:bg-slate-50 font-bold'

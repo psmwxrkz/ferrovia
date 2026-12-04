@@ -3,9 +3,11 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useRailway } from '../context/RailwayContext';
 import { ShiftReport, ShiftHorario } from '../types';
 import { DetalhamentoAceiteModal } from './DetalhamentoAceiteModal';
+import { BrazilianDateInput } from './BrazilianDateInput';
 import {
   groupReportsByOperationalDay,
   getCurrentOperationalDayKey,
+  getOperationalCycleRange,
 } from '../utils/operationalDay';
 import { dateToIsoKey } from '../utils/firebaseDatabase';
 import { isTrainComparativoOk } from '../utils/wagonAnalysis';
@@ -437,15 +439,15 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
               <Calendar className="w-3 h-3 text-cyan-700" />
               <span>Data Inicial</span>
             </label>
-            <input
-              type="date"
+            <BrazilianDateInput
               value={startDateFilter}
-              onChange={(e) => {
-                setStartDateFilter(e.target.value);
+              onChange={(iso) => {
+                setStartDateFilter(iso);
                 setActiveQuickPeriod('CUSTOM');
                 setCurrentPage(1);
               }}
-              className="w-full h-8 px-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono text-slate-900 focus:outline-none focus:border-cyan-600"
+              ariaLabel="Data Inicial"
+              className="w-full h-8 px-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono text-slate-900 placeholder-slate-400 focus:outline-none focus:border-cyan-600"
             />
           </div>
 
@@ -454,15 +456,15 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
               <Calendar className="w-3 h-3 text-cyan-700" />
               <span>Data Final</span>
             </label>
-            <input
-              type="date"
+            <BrazilianDateInput
               value={endDateFilter}
-              onChange={(e) => {
-                setEndDateFilter(e.target.value);
+              onChange={(iso) => {
+                setEndDateFilter(iso);
                 setActiveQuickPeriod('CUSTOM');
                 setCurrentPage(1);
               }}
-              className="w-full h-8 px-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono text-slate-900 focus:outline-none focus:border-cyan-600"
+              ariaLabel="Data Final"
+              className="w-full h-8 px-2 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono text-slate-900 placeholder-slate-400 focus:outline-none focus:border-cyan-600"
             />
           </div>
 
@@ -558,6 +560,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
             });
 
             const safeOpKey = group.opDateKey.replace(/[^a-zA-Z0-9]/g, '-');
+            const cycleRange = getOperationalCycleRange(group.opDateKey);
 
             return (
               <div 
@@ -585,9 +588,12 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                           <h3 className="text-sm sm:text-base font-black font-mono tracking-tight text-white uppercase flex items-center gap-2">
                             CICLO RELATÓRIO DIÁRIO — {group.opDateKey}
                           </h3>
-                          <span className="bg-slate-800/90 text-amber-300 border border-amber-500/30 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md flex items-center gap-1 shadow-xs">
+                          <span
+                            title={`Ciclo diário: ${cycleRange.fullRangeLabel}`}
+                            className="bg-slate-800/90 text-amber-300 border border-amber-500/30 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md flex items-center gap-1 shadow-xs"
+                          >
                             <Clock className="w-3 h-3 text-amber-400" />
-                            07:00h ÀS 07:00h
+                            {cycleRange.badgeLabel}
                           </span>
                         </div>
 

@@ -2481,7 +2481,9 @@ export const FormalizarComparativoModal: React.FC<FormalizarComparativoModalProp
                   {isProcessingPdfs && (
                     <span className="inline-flex items-center gap-1 text-[10px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md font-bold border border-amber-300">
                       <Lock className="w-3 h-3 text-amber-700" />
-                      Bloqueado (validando CTEs)
+                      {isMRS
+                        ? 'Bloqueado (validando CTEs)'
+                        : `Bloqueado (analisando notas fiscais da ${train.railroad || 'RUMO'})`}
                     </span>
                   )}
                 </div>
@@ -2598,10 +2600,14 @@ export const FormalizarComparativoModal: React.FC<FormalizarComparativoModalProp
                     </div>
                     <div className="space-y-1">
                       <p className="text-xs font-black text-amber-950 uppercase font-mono">
-                        VALIDANDO CTE's EM PDF...
+                        {isMRS
+                          ? "VALIDANDO CTE's EM PDF..."
+                          : `ANALISANDO AS NOTAS FISCAIS DA ${train.railroad || 'RUMO'}...`}
                       </p>
                       <p className="text-[11px] text-slate-600 font-sans">
-                        Aguarde a validação dos CTEs para anexar a planilha da {train.railroad}.
+                        {isMRS
+                          ? `Aguarde a validação dos CTEs para anexar a planilha da ${train.railroad}.`
+                          : `Aguarde a análise das notas fiscais para anexar a planilha da ${train.railroad || 'RUMO'}.`}
                       </p>
                     </div>
                   </>

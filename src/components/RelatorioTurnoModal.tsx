@@ -38,6 +38,7 @@ import {
   WagonPositionRow,
 } from '../types';
 import { DetalhamentoAceiteModal } from './DetalhamentoAceiteModal';
+import { buildAcceptanceLotsFromTrain } from '../utils/acceptanceLotsBuilder';
 import { GerenciarClientesModal } from './GerenciarClientesModal';
 import { EnvioEmailRelatorioModal } from './EnvioEmailRelatorioModal';
 import { DeleteConfirmButton } from './DeleteConfirmButton';
@@ -478,12 +479,21 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
             (t) => (item.trainId && t.id === item.trainId) || t.trainCode.trim().toUpperCase() === code
           );
           const compOk = matchedTrain ? isTrainComparativoOk(matchedTrain) : false;
+          const isMatchedAccepted = Boolean(
+            !initialReport.isFinalized &&
+              matchedTrain &&
+              (matchedTrain.trainStatus === 'EM_DESCARGA' ||
+                matchedTrain.shiftDocStatus === 'ACEITE' ||
+                Boolean(matchedTrain.acceptanceTime && matchedTrain.acceptanceTime.trim()))
+          );
+          const resolvedDocStatus: DocStatusShift = isMatchedAccepted ? 'ACEITE' : item.docStatus;
           const syncedDockingTime =
-            item.docStatus === 'ACEITE' && matchedTrain?.acceptanceTime?.trim()
+            resolvedDocStatus === 'ACEITE' && matchedTrain?.acceptanceTime?.trim()
               ? matchedTrain.acceptanceTime.trim()
               : item.dockingTime;
           combined.push({
             ...item,
+            docStatus: resolvedDocStatus,
             trainId: item.trainId || matchedTrain?.id,
             originalTrainCode: item.originalTrainCode || item.trainCode,
             dockingTime: syncedDockingTime,
@@ -559,8 +569,8 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
               typingStatus: t.typingStatus || 'REALIZADA',
               confrontationStatus: t.confrontationStatus || 'REALIZADA',
               comparativoStatus: compOk ? 'REALIZADA' : 'NÃO REALIZADA',
-              client: t.client || '',
-              railroad: t.railroad,
+              client: t.client && t.client.trim().toLowerCase() !== 'geral' ? t.client : '',
+              railroad: t.railroad || '',
               wagonsCount: compOk ? t.wagons.length : (t.wagonsCount || t.wagons?.length || undefined),
               commodity: t.commodity,
             });
@@ -596,8 +606,8 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
               typingStatus: t.typingStatus || 'REALIZADA',
               confrontationStatus: t.confrontationStatus || 'NÃO REALIZADA',
               comparativoStatus: compOk ? 'REALIZADA' : 'NÃO REALIZADA',
-              client: t.client || '',
-              railroad: t.railroad,
+              client: t.client && t.client.trim().toLowerCase() !== 'geral' ? t.client : '',
+              railroad: t.railroad || '',
               wagonsCount: compOk ? t.wagons.length : (t.wagonsCount || undefined),
               commodity: t.commodity,
             });
@@ -639,7 +649,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
   const [isAcceptanceModalOpen, setIsAcceptanceModalOpen] = useState(false);
   const [acceptanceLots, setAcceptanceLots] = useState<TrainAcceptanceLot[]>(() => {
     const lots: TrainAcceptanceLot[] = [];
-    const addedLotCodes = new Set<string>();
+    const coveredTrainCodes = new Set<string>();
 
     const getSyncedLotTime = (lot: TrainAcceptanceLot) => {
       const code = (lot.trainCode || '').trim().toUpperCase();
@@ -648,25 +658,28 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
       return matched?.acceptanceTime?.trim() || lot.acceptanceTime;
     };
 
+    // 1. Preserva TODOS os lotes do relatório inicial (suporta múltiplos lotes por trem)
     if (initialReport?.acceptanceLots && initialReport.acceptanceLots.length > 0) {
+      const initialCodes = new Set<string>();
       initialReport.acceptanceLots.forEach((lot) => {
-        const c = lot.trainCode.trim().toUpperCase();
-        if (!addedLotCodes.has(c)) {
-          addedLotCodes.add(c);
-          lots.push({
-            ...lot,
-            acceptanceTime: getSyncedLotTime(lot),
-            product: normalizeLotProduct(lot.product, lot.terminalUnit),
-          });
-        }
+        const c = (lot.trainCode || '').trim().toUpperCase();
+        if (c) initialCodes.add(c);
+        lots.push({
+          ...lot,
+          acceptanceTime: getSyncedLotTime(lot),
+          product: normalizeLotProduct(lot.product, lot.terminalUnit),
+        });
       });
+      initialCodes.forEach((c) => coveredTrainCodes.add(c));
     }
 
+    // 2. Lotes acumulados do ciclo para novos relatórios (suporta múltiplos lotes por trem)
     if (autoData?.accumulatedAcceptanceLots && autoData.accumulatedAcceptanceLots.length > 0) {
+      const autoCodes = new Set<string>();
       autoData.accumulatedAcceptanceLots.forEach((lot) => {
-        const c = lot.trainCode.trim().toUpperCase();
-        if (!addedLotCodes.has(c)) {
-          addedLotCodes.add(c);
+        const c = (lot.trainCode || '').trim().toUpperCase();
+        if (!c || !coveredTrainCodes.has(c)) {
+          if (c) autoCodes.add(c);
           lots.push({
             ...lot,
             acceptanceTime: getSyncedLotTime(lot),
@@ -674,15 +687,17 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
           });
         }
       });
+      autoCodes.forEach((c) => coveredTrainCodes.add(c));
     }
 
-    // Puxar lotes existentes nos relatórios de turno recentes para composições em descarga
+    // 3. Puxar lotes existentes nos relatórios de turno recentes para composições ainda não cobertas
     if (shiftReports && shiftReports.length > 0) {
       shiftReports.forEach((rep) => {
+        const repCodes = new Set<string>();
         (rep.acceptanceLots || []).forEach((lot) => {
-          const c = lot.trainCode.trim().toUpperCase();
-          if (!addedLotCodes.has(c)) {
-            addedLotCodes.add(c);
+          const c = (lot.trainCode || '').trim().toUpperCase();
+          if (c && !coveredTrainCodes.has(c)) {
+            repCodes.add(c);
             lots.push({
               ...lot,
               acceptanceTime: getSyncedLotTime(lot),
@@ -690,10 +705,11 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
             });
           }
         });
+        repCodes.forEach((c) => coveredTrainCodes.add(c));
       });
     }
 
-    // Garantir que todos os trens atualmente em descarga tenham lote
+    // 4. Garantir que todos os trens atualmente em descarga tenham lotes gerados conforme dados do Comparativo
     if (trains && trains.length > 0) {
       trains.forEach((t) => {
         const dischargedCount = t.wagons?.filter((w) => w.isDischarged).length || 0;
@@ -701,26 +717,18 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
         const isEmDescarga =
           t.trainStatus === 'EM_DESCARGA' ||
           t.shiftDocStatus === 'ACEITE' ||
-          Boolean(t.acceptanceTime);
+          Boolean(t.acceptanceTime && t.acceptanceTime.trim());
 
         if (isEmDescarga && !isFullyDischarged && t.trainStatus !== 'CONCLUIDO') {
           const c = t.trainCode.trim().toUpperCase();
-          if (!addedLotCodes.has(c)) {
-            addedLotCodes.add(c);
-            const tUnit = t.terminalUnit || (t.terminalId === 'term-teag' ? 'TEAG' : 'TEG');
-            lots.push({
-              id: `lot-acc-${t.id}`,
-              terminalUnit: tUnit,
-              trainCode: t.trainCode,
-              date: t.acceptanceDate || new Date().toLocaleDateString('pt-BR'),
-              acceptanceTime: t.acceptanceTime || t.dockingTime || '',
-              product: normalizeLotProduct(t.commodity, tUnit),
-              railroad: t.railroad,
-              client: t.client || '',
-              wagonsCount: t.wagonsCount || t.wagons?.length || 0,
-              originName: t.origin || '',
-              cnpjTransbordo: '',
-              transshipmentTerminal: '',
+          if (!coveredTrainCodes.has(c)) {
+            coveredTrainCodes.add(c);
+            const builtLots = buildAcceptanceLotsFromTrain(t, t.acceptanceDate, t.acceptanceTime);
+            builtLots.forEach((lot) => {
+              lots.push({
+                ...lot,
+                product: normalizeLotProduct(lot.product, lot.terminalUnit),
+              });
             });
           }
         }
@@ -746,9 +754,26 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
         if (!matched) return row;
 
         let updatedRow = row;
-        if (row.docStatus === 'ACEITE') {
+        const isMatchedAccepted = Boolean(
+          !initialReport?.isFinalized &&
+            (matched.trainStatus === 'EM_DESCARGA' ||
+              matched.shiftDocStatus === 'ACEITE' ||
+              Boolean(matched.acceptanceTime && matched.acceptanceTime.trim()))
+        );
+
+        if (isMatchedAccepted && updatedRow.docStatus !== 'ACEITE') {
+          changed = true;
+          updatedRow = {
+            ...updatedRow,
+            docStatus: 'ACEITE',
+            dockingTime: matched.acceptanceTime?.trim() || updatedRow.dockingTime,
+            conferenceStatus: 'REALIZADA',
+            typingStatus: 'REALIZADA',
+            confrontationStatus: 'REALIZADA',
+          };
+        } else if (updatedRow.docStatus === 'ACEITE') {
           const authoritativeTime = matched.acceptanceTime?.trim();
-          if (authoritativeTime && row.dockingTime !== authoritativeTime) {
+          if (authoritativeTime && updatedRow.dockingTime !== authoritativeTime) {
             changed = true;
             updatedRow = { ...updatedRow, dockingTime: authoritativeTime };
           }
@@ -784,9 +809,34 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
         }
         return lot;
       });
+
+      if (!initialReport?.isFinalized) {
+        const existingCodes = new Set(next.map((l) => (l.trainCode || '').trim().toUpperCase()));
+        trains.forEach((t) => {
+          const dischargedCount = t.wagons?.filter((w) => w.isDischarged).length || 0;
+          const isFullyDischarged = (t.wagons?.length || 0) > 0 && dischargedCount === t.wagons.length;
+          const isEmDescarga =
+            t.trainStatus === 'EM_DESCARGA' ||
+            t.shiftDocStatus === 'ACEITE' ||
+            Boolean(t.acceptanceTime && t.acceptanceTime.trim());
+          const code = t.trainCode.trim().toUpperCase();
+          if (isEmDescarga && !isFullyDischarged && t.trainStatus !== 'CONCLUIDO' && !existingCodes.has(code)) {
+            existingCodes.add(code);
+            const builtLots = buildAcceptanceLotsFromTrain(t, t.acceptanceDate, t.acceptanceTime);
+            builtLots.forEach((lot) => {
+              next.push({
+                ...lot,
+                product: normalizeLotProduct(lot.product, lot.terminalUnit),
+              });
+            });
+            changed = true;
+          }
+        });
+      }
+
       return changed ? next : prev;
     });
-  }, [trains]);
+  }, [trains, initialReport?.isFinalized]);
 
   // Observações e Restrições operacionais (Puxa do relatório anterior do ciclo)
   const [occurrences, setOccurrences] = useState(() => {
@@ -940,101 +990,107 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
   };
 
   const handleUpdateRow = (id: string, field: keyof RailwayShiftTrainItem, value: any) => {
-    setRailwayRows((prev) =>
-      prev.map((row) => {
-        if (row.id === id) {
-          // Quando o trem já está em ACEITE, o horário só pode ser alterado diretamente no Comparativo
-          if (field === 'dockingTime' && row.docStatus === 'ACEITE') {
-            return row;
-          }
+    const row = railwayRows.find((r) => r.id === id);
+    if (!row) return;
 
-          // Quantidade de vagões só pode ser alterada com status S/DOC ou ANTECIPAÇÃO e sem comparativo OK
-          if (field === 'wagonsCount') {
-            const { isLocked } = getWagonsColumnState(row);
-            if (isLocked) return row;
-            const digits = String(value ?? '').replace(/\D/g, '');
-            const parsedCount = digits ? parseInt(digits, 10) : undefined;
-            const updatedWagonRow = { ...row, wagonsCount: parsedCount };
+    // Quando o trem já está em ACEITE, o horário só pode ser alterado diretamente no Comparativo
+    if (field === 'dockingTime' && row.docStatus === 'ACEITE') {
+      return;
+    }
 
-            const targetTrainForWagons = getMatchedTrainForRow(row);
-            if (targetTrainForWagons && !isTrainComparativoOk(targetTrainForWagons) && parsedCount && parsedCount > 0) {
-              updateTrainForecast(targetTrainForWagons.id, {
-                wagonsCount: parsedCount,
-                estimatedTonnageTn: parsedCount * 100,
-              });
-            }
-            return updatedWagonRow;
-          }
+    // Bloqueio de alteração para ACEITE no relatório de turno:
+    // O status ACEITE só pode ser alterado quando o trem no módulo 'Gestão Ferroviária' for movido para em descarga/aceite (via REGISTRAR ENCOSTE).
+    if (field === 'docStatus' && (value === 'ACEITE' || row.docStatus === 'ACEITE')) {
+      triggerAceiteWarning();
+      return;
+    }
 
-          const updatedRow = { ...row, [field]: value };
+    // Quantidade de vagões só pode ser alterada com status S/DOC ou ANTECIPAÇÃO e sem comparativo OK
+    if (field === 'wagonsCount') {
+      const { isLocked } = getWagonsColumnState(row);
+      if (isLocked) return;
+      const digits = String(value ?? '').replace(/\D/g, '');
+      const parsedCount = digits ? parseInt(digits, 10) : undefined;
 
-          // Se mudar o prefixo, preserva originalTrainCode e atualiza lotes de aceite associados
-          if (field === 'trainCode') {
-            const oldCodeUpper = (row.trainCode || '').trim().toUpperCase();
-            const newCodeUpper = (value || '').trim().toUpperCase();
-            if (!updatedRow.originalTrainCode) {
-              updatedRow.originalTrainCode = row.trainCode;
-            }
-            if (oldCodeUpper && newCodeUpper && oldCodeUpper !== newCodeUpper) {
-              setAcceptanceLots((currentLots) =>
-                currentLots.map((l) =>
-                  l.trainCode.trim().toUpperCase() === oldCodeUpper ? { ...l, trainCode: value } : l
-                )
-              );
-            }
-          }
+      setRailwayRows((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, wagonsCount: parsedCount } : r))
+      );
 
-          // Se mudar o terminalUnit, atualiza o produto para o predefinido do novo terminal
-          if (field === 'terminalUnit') {
-            const isTeg = value === 'TEG';
-            const selectedProd = isTeg ? tegTrainProduct : teagTrainProduct;
-            if (selectedProd === 'MILHO') updatedRow.commodity = 'Milho em Grãos';
-            else if (selectedProd === 'AÇÚCAR') updatedRow.commodity = 'Açúcar VHP';
-            else updatedRow.commodity = 'Soja em Grãos';
-          }
+      const targetTrainForWagons = getMatchedTrainForRow(row);
+      if (
+        targetTrainForWagons &&
+        !isTrainComparativoOk(targetTrainForWagons) &&
+        parsedCount &&
+        parsedCount > 0
+      ) {
+        updateTrainForecast(targetTrainForWagons.id, {
+          wagonsCount: parsedCount,
+          estimatedTonnageTn: parsedCount * 100,
+        });
+      }
+      return;
+    }
 
-          if (field === 'railroad') {
-            const codeUpper = updatedRow.trainCode.toUpperCase();
-            setAcceptanceLots((currentLots) =>
-              currentLots.map((l) =>
-                l.trainCode.toUpperCase() === codeUpper && !l.railroad ? { ...l, railroad: value } : l
-              )
-            );
-          }
+    const updatedRow: RailwayShiftTrainItem = { ...row, [field]: value };
 
-          // Sincronizar em tempo real com Gestão Ferroviária e Comparativo caso seja um trem cadastrado
-          const targetTrain = (trains || []).find(
-            (t) =>
-              (row.trainId && t.id === row.trainId) ||
-              (updatedRow.originalTrainCode && t.trainCode.trim().toUpperCase() === updatedRow.originalTrainCode.trim().toUpperCase()) ||
-              (row.trainCode && t.trainCode.trim().toUpperCase() === row.trainCode.trim().toUpperCase())
-          );
+    // Se mudar o prefixo, preserva originalTrainCode e atualiza lotes de aceite associados
+    if (field === 'trainCode') {
+      const oldCodeUpper = (row.trainCode || '').trim().toUpperCase();
+      const newCodeUpper = (value || '').trim().toUpperCase();
+      if (!updatedRow.originalTrainCode) {
+        updatedRow.originalTrainCode = row.trainCode;
+      }
+      if (oldCodeUpper && newCodeUpper && oldCodeUpper !== newCodeUpper) {
+        setAcceptanceLots((currentLots) =>
+          currentLots.map((l) =>
+            l.trainCode.trim().toUpperCase() === oldCodeUpper ? { ...l, trainCode: value } : l
+          )
+        );
+      }
+    }
 
-          if (targetTrain) {
-            if (field === 'trainCode' && value) {
-              updateTrainForecast(targetTrain.id, { trainCode: value });
-            } else if (field === 'railroad') {
-              updateTrainForecast(targetTrain.id, { railroad: value });
-            } else if (field === 'commodity') {
-              updateTrainForecast(targetTrain.id, { commodity: value });
-            } else if (field === 'terminalUnit') {
-              updateTrainForecast(targetTrain.id, { commodity: updatedRow.commodity });
-            }
-          }
+    // Se mudar o terminalUnit, atualiza o produto para o predefinido do novo terminal
+    if (field === 'terminalUnit') {
+      const isTeg = value === 'TEG';
+      const selectedProd = isTeg ? tegTrainProduct : teagTrainProduct;
+      if (selectedProd === 'MILHO') updatedRow.commodity = 'Milho em Grãos';
+      else if (selectedProd === 'AÇÚCAR') updatedRow.commodity = 'Açúcar VHP';
+      else updatedRow.commodity = 'Soja em Grãos';
+    }
 
-          // Bloqueio de alteração para ACEITE no relatório de turno:
-          // O status ACEITE só pode ser alterado quando o trem no módulo 'Gestão Ferroviária' for movido para em descarga/aceite (via REGISTRAR ENCOSTE).
-          if (field === 'docStatus') {
-            if (value === 'ACEITE' || row.docStatus === 'ACEITE') {
-              triggerAceiteWarning();
-              return row;
-            }
-          }
-          return updatedRow;
-        }
-        return row;
-      })
+    if (field === 'railroad') {
+      const codeUpper = (updatedRow.trainCode || '').toUpperCase();
+      setAcceptanceLots((currentLots) =>
+        currentLots.map((l) =>
+          l.trainCode.toUpperCase() === codeUpper && !l.railroad ? { ...l, railroad: value } : l
+        )
+      );
+    }
+
+    setRailwayRows((prev) => prev.map((r) => (r.id === id ? updatedRow : r)));
+
+    // Sincronizar em tempo real com Gestão Ferroviária e Comparativo caso seja um trem cadastrado
+    const targetTrain = (trains || []).find(
+      (t) =>
+        (row.trainId && t.id === row.trainId) ||
+        (updatedRow.originalTrainCode &&
+          t.trainCode.trim().toUpperCase() === updatedRow.originalTrainCode.trim().toUpperCase()) ||
+        (row.trainCode && t.trainCode.trim().toUpperCase() === row.trainCode.trim().toUpperCase())
     );
+
+    if (targetTrain) {
+      if (field === 'trainCode' && value) {
+        updateTrainForecast(targetTrain.id, { trainCode: value });
+      } else if (field === 'railroad') {
+        updateTrainForecast(targetTrain.id, { railroad: value });
+      } else if (field === 'client') {
+        updateTrainForecast(targetTrain.id, { client: value });
+      } else if (field === 'commodity') {
+        updateTrainForecast(targetTrain.id, { commodity: value });
+      } else if (field === 'terminalUnit') {
+        updateTrainForecast(targetTrain.id, { commodity: updatedRow.commodity });
+      }
+    }
   };
 
   const handleAddAcceptanceLot = (presetCode?: string) => {
@@ -1126,7 +1182,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
       railwayRows.forEach((row, idx) => {
         const prefix = row.trainCode ? `Trem "${row.trainCode.trim()}"` : `Trem Linha ${idx + 1}`;
         const missingFields: string[] = [];
-        if (!row.docArrivalTime || !row.docArrivalTime.trim()) missingFields.push('Hora Chegada');
+        if (!row.docArrivalTime || !row.docArrivalTime.trim()) missingFields.push('Dt-Hr Link');
         if (!row.trainCode || !row.trainCode.trim()) missingFields.push('Prefixo');
         if (!row.dockingTime || !row.dockingTime.trim()) missingFields.push('Encoste');
         if (!row.client || !row.client.trim()) missingFields.push('Cliente');
@@ -1134,7 +1190,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
         const { isComparativoOk, comparativoCount } = getWagonsColumnState(row);
         const effectiveWagonsCount = isComparativoOk ? comparativoCount : Number(row.wagonsCount || 0);
         if (!effectiveWagonsCount || effectiveWagonsCount <= 0) missingFields.push('QTD Vagões');
-        if (!row.commodity || !row.commodity.trim()) missingFields.push('Mercadoria');
+        if (!row.commodity || !row.commodity.trim()) missingFields.push('Produto');
 
         if (missingFields.length > 0) {
           errors.push(`${prefix}: preencha ${missingFields.join(', ')}.`);
@@ -1151,7 +1207,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
 
         if (matchedLots.length === 0) {
           errors.push(
-            `Trem "${train.trainCode || 'Sem Prefixo'}": STATUS = ACEITE sem registro no Detalhamento de Aceite.`
+            `Trem "${train.trainCode || 'Sem Prefixo'}": com dados faltando no 'Detalhamento de Aceite'.`
           );
         }
       });
@@ -1241,6 +1297,30 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
       (e) => !e.includes('Detalhamento de Aceite') && !e.includes('ACEITE') && !e.includes('Aceite')
     );
   }, [liveErrors]);
+
+  const [draftSaveAttempted, setDraftSaveAttempted] = useState(false);
+
+  const draftValidationErrors = useMemo(() => {
+    const errors: string[] = [];
+    railwayRows.forEach((row, idx) => {
+      const terminalLabel = row.terminalUnit || 'TEG';
+      const hasPrefix = Boolean(row.trainCode && row.trainCode.trim());
+      const { isComparativoOk, comparativoCount } = getWagonsColumnState(row);
+      const effectiveWagons = isComparativoOk ? comparativoCount : Number(row.wagonsCount || 0);
+      const hasWagons = effectiveWagons > 0;
+
+      if (!hasPrefix || !hasWagons) {
+        const missing: string[] = [];
+        if (!hasPrefix) missing.push('PREFIXO');
+        if (!hasWagons) missing.push('QTD VAGÕES');
+        const rowLabel = hasPrefix
+          ? `Trem "${row.trainCode.trim()}" (${terminalLabel})`
+          : `Linha ${idx + 1} (${terminalLabel})`;
+        errors.push(`${rowLabel}: preencha ${missing.join(' e ')}.`);
+      }
+    });
+    return errors;
+  }, [railwayRows, trains]);
 
   const targetOpKey = useMemo(() => {
     return getOperationalDayKey(dateBr || todayStr, shiftHorario);
@@ -1344,7 +1424,17 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
   ]);
 
   const handleSave = (isDraft: boolean) => {
-    if (!isDraft) {
+    if (isDraft) {
+      if (draftValidationErrors.length > 0) {
+        setDraftSaveAttempted(true);
+        showToast(
+          'Obrigatório preencher PREFIXO e QTD VAGÕES antes de salvar rascunho.',
+          'warning'
+        );
+        return;
+      }
+      setDraftSaveAttempted(false);
+    } else {
       const errs = validateReport();
       if (errs.length > 0) {
         setValidationErrors(errs);
@@ -1993,6 +2083,11 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                         .filter((r) => r.terminalUnit === 'TEG')
                         .map((row) => {
                           const wagonsState = getWagonsColumnState(row);
+                          const isPrefixMissing = draftSaveAttempted && !(row.trainCode && row.trainCode.trim());
+                          const isWagonsMissing =
+                            draftSaveAttempted &&
+                            !wagonsState.isLocked &&
+                            !(Number(row.wagonsCount || 0) > 0);
                           return (
                           <tr key={row.id} className="divide-x divide-slate-300 hover:bg-orange-50/40 transition-colors">
                             {/* Data-Hora Doc Chegou */}
@@ -2015,13 +2110,23 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                 required
                                 value={row.trainCode || ''}
                                 onChange={(e) => handleUpdateRow(row.id, 'trainCode', e.target.value.toUpperCase())}
-                                placeholder=""
-                                className="w-full bg-amber-50/80 border border-amber-300 font-mono font-black text-slate-900 px-1.5 py-1 rounded text-center text-xs focus:outline-none uppercase"
+                                placeholder={isPrefixMissing ? 'Obrigatório' : ''}
+                                title={isPrefixMissing ? 'Obrigatório preencher o prefixo' : undefined}
+                                className={`w-full font-mono font-black px-1.5 py-1 rounded text-center text-xs focus:outline-none uppercase ${
+                                  isPrefixMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 placeholder-red-500 focus:border-red-600'
+                                    : 'bg-amber-50/80 border border-amber-300 text-slate-900'
+                                }`}
                               />
+                              {isPrefixMissing && (
+                                <span className="block text-[9px] font-bold text-red-600 leading-tight mt-0.5 text-center">
+                                  Obrigatório preencher
+                                </span>
+                              )}
                             </td>
 
                             {/* QTD Vagões */}
-                            <td className="p-1 relative" title={wagonsState.isLocked ? wagonsState.lockMessage : 'Quantidade de vagões'}>
+                            <td className="p-1 relative" title={wagonsState.isLocked ? wagonsState.lockMessage : isWagonsMissing ? 'Obrigatório preencher a quantidade de vagões' : 'Quantidade de vagões'}>
                               <input
                                 type="text"
                                 inputMode="numeric"
@@ -2032,12 +2137,14 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                   if (wagonsState.isLocked) return;
                                   handleUpdateRow(row.id, 'wagonsCount', e.target.value.replace(/\D/g, ''));
                                 }}
-                                placeholder=""
+                                placeholder={isWagonsMissing ? 'Obrigatório' : ''}
                                 maxLength={4}
-                                title={wagonsState.isLocked ? wagonsState.lockMessage : 'Quantidade de vagões'}
+                                title={wagonsState.isLocked ? wagonsState.lockMessage : isWagonsMissing ? 'Obrigatório preencher a quantidade de vagões' : 'Quantidade de vagões'}
                                 className={`w-full font-mono text-xs px-1.5 py-1 rounded focus:outline-none text-center font-black ${
                                   wagonsState.isLocked
-                                    ? 'bg-emerald-50/80 border border-emerald-300 text-emerald-950 pl-5 cursor-not-allowed'
+                                    ? 'bg-slate-200/80 border border-slate-300 text-slate-700 pl-5 cursor-not-allowed'
+                                    : isWagonsMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 placeholder-red-500 focus:border-red-600'
                                     : 'bg-white border border-slate-200 text-slate-900 focus:border-orange-500'
                                 }`}
                               />
@@ -2047,10 +2154,15 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                   tabIndex={-1}
                                   onClick={() => showToast(wagonsState.lockMessage, 'info')}
                                   title={wagonsState.lockMessage}
-                                  className="absolute left-2 top-1/2 -translate-y-1/2 text-emerald-800 hover:text-emerald-950 cursor-pointer p-0.5 rounded hover:bg-black/10 transition-colors"
+                                  className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-800 cursor-pointer p-0.5 rounded hover:bg-black/10 transition-colors"
                                 >
                                   <Lock className="w-2.5 h-2.5" />
                                 </button>
+                              )}
+                              {isWagonsMissing && (
+                                <span className="block text-[9px] font-bold text-red-600 leading-tight mt-0.5 text-center">
+                                  Obrigatório preencher
+                                </span>
                               )}
                             </td>
 
@@ -2358,6 +2470,11 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                         .filter((r) => r.terminalUnit === 'TEAG')
                         .map((row) => {
                           const wagonsState = getWagonsColumnState(row);
+                          const isPrefixMissing = draftSaveAttempted && !(row.trainCode && row.trainCode.trim());
+                          const isWagonsMissing =
+                            draftSaveAttempted &&
+                            !wagonsState.isLocked &&
+                            !(Number(row.wagonsCount || 0) > 0);
                           return (
                           <tr key={row.id} className="divide-x divide-slate-300 hover:bg-sky-50/40 transition-colors">
                             {/* Data-Hora Doc Chegou */}
@@ -2380,13 +2497,23 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                 required
                                 value={row.trainCode || ''}
                                 onChange={(e) => handleUpdateRow(row.id, 'trainCode', e.target.value.toUpperCase())}
-                                placeholder=""
-                                className="w-full bg-amber-50/80 border border-amber-300 font-mono font-black text-slate-900 px-1.5 py-1 rounded text-center text-xs focus:outline-none uppercase"
+                                placeholder={isPrefixMissing ? 'Obrigatório' : ''}
+                                title={isPrefixMissing ? 'Obrigatório preencher o prefixo' : undefined}
+                                className={`w-full font-mono font-black px-1.5 py-1 rounded text-center text-xs focus:outline-none uppercase ${
+                                  isPrefixMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 placeholder-red-500 focus:border-red-600'
+                                    : 'bg-amber-50/80 border border-amber-300 text-slate-900'
+                                }`}
                               />
+                              {isPrefixMissing && (
+                                <span className="block text-[9px] font-bold text-red-600 leading-tight mt-0.5 text-center">
+                                  Obrigatório preencher
+                                </span>
+                              )}
                             </td>
 
                             {/* QTD Vagões */}
-                            <td className="p-1 relative" title={wagonsState.isLocked ? wagonsState.lockMessage : 'Quantidade de vagões'}>
+                            <td className="p-1 relative" title={wagonsState.isLocked ? wagonsState.lockMessage : isWagonsMissing ? 'Obrigatório preencher a quantidade de vagões' : 'Quantidade de vagões'}>
                               <input
                                 type="text"
                                 inputMode="numeric"
@@ -2397,12 +2524,14 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                   if (wagonsState.isLocked) return;
                                   handleUpdateRow(row.id, 'wagonsCount', e.target.value.replace(/\D/g, ''));
                                 }}
-                                placeholder=""
+                                placeholder={isWagonsMissing ? 'Obrigatório' : ''}
                                 maxLength={4}
-                                title={wagonsState.isLocked ? wagonsState.lockMessage : 'Quantidade de vagões'}
+                                title={wagonsState.isLocked ? wagonsState.lockMessage : isWagonsMissing ? 'Obrigatório preencher a quantidade de vagões' : 'Quantidade de vagões'}
                                 className={`w-full font-mono text-xs px-1.5 py-1 rounded focus:outline-none text-center font-black ${
                                   wagonsState.isLocked
-                                    ? 'bg-emerald-50/80 border border-emerald-300 text-emerald-950 pl-5 cursor-not-allowed'
+                                    ? 'bg-slate-200/80 border border-slate-300 text-slate-700 pl-5 cursor-not-allowed'
+                                    : isWagonsMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 placeholder-red-500 focus:border-red-600'
                                     : 'bg-white border border-slate-200 text-slate-900 focus:border-sky-500'
                                 }`}
                               />
@@ -2412,10 +2541,15 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                   tabIndex={-1}
                                   onClick={() => showToast(wagonsState.lockMessage, 'info')}
                                   title={wagonsState.lockMessage}
-                                  className="absolute left-2 top-1/2 -translate-y-1/2 text-emerald-800 hover:text-emerald-950 cursor-pointer p-0.5 rounded hover:bg-black/10 transition-colors"
+                                  className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-800 cursor-pointer p-0.5 rounded hover:bg-black/10 transition-colors"
                                 >
                                   <Lock className="w-2.5 h-2.5" />
                                 </button>
+                              )}
+                              {isWagonsMissing && (
+                                <span className="block text-[9px] font-bold text-red-600 leading-tight mt-0.5 text-center">
+                                  Obrigatório preencher
+                                </span>
                               )}
                             </td>
 
