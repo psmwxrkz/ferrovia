@@ -624,18 +624,18 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
   return (
     <div className="space-y-4">
       {/* Top Header Padronizado */}
-      <div className="bg-gradient-to-r from-[#06182B] via-[#092645] to-[#071F38] border border-cyan-900/40 rounded-xl p-4 text-white flex flex-wrap items-center justify-between gap-4 shadow-sm">
+      <div className="bg-slate-100 border border-slate-300 rounded-xl p-4 text-slate-900 flex flex-wrap items-center justify-between gap-4 shadow-sm">
         <div className="flex items-start sm:items-center gap-3">
           <div className="w-12 h-12 bg-white rounded-xl shadow-md border border-slate-200/90 flex items-center justify-center shrink-0">
             <EmblemaRelatoriosFA className="w-7 h-7" idSuffix="relat-top" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm sm:text-base font-black text-white font-mono tracking-tight uppercase">
+              <h2 className="text-sm sm:text-base font-black text-slate-900 font-mono tracking-tight uppercase">
                 RELATÓRIOS E EXPORTAÇÕES
               </h2>
             </div>
-            <p className="text-xs text-slate-300 mt-0.5">
+            <p className="text-xs text-slate-700 mt-0.5">
               {isSupervisor
                 ? 'Exportação de comparativos finalizados, consolidado de aceites, logs de ações, etc.'
                 : 'Exportação de comparativos finalizados, consolidado de aceites de relatórios de turno, etc.'}

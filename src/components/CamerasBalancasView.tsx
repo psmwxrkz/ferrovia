@@ -433,18 +433,18 @@ export const CamerasBalancasView: React.FC = () => {
   return (
     <div className="space-y-5 pb-12">
       {/* Top Header Padronizado */}
-      <div className="bg-gradient-to-r from-[#06182B] via-[#092645] to-[#071F38] border border-cyan-900/40 rounded-xl p-4 text-white flex flex-wrap items-center justify-between gap-4 shadow-sm">
+      <div className="bg-slate-100 border border-slate-300 rounded-xl p-4 text-slate-900 flex flex-wrap items-center justify-between gap-4 shadow-sm">
         <div className="flex items-start sm:items-center gap-3">
           <div className="w-12 h-12 bg-white rounded-xl shadow-md border border-slate-200/90 flex items-center justify-center shrink-0">
             <EmblemaCamerasFA className="w-7 h-7" idSuffix="cam-top" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-black text-white font-mono tracking-tight uppercase">
+              <h2 className="text-sm sm:text-base font-black text-slate-900 font-mono tracking-tight uppercase">
                 MONITORAMENTO OCR
               </h2>
             </div>
-            <p className="text-xs text-slate-300 mt-0.5">
+            <p className="text-xs text-slate-700 mt-0.5">
               Acesso das câmeras das balanças rodoviárias e ferroviárias.
             </p>
           </div>

@@ -17,7 +17,7 @@ export const Header: React.FC<HeaderProps> = ({ onNavigateToDashboard }) => {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
   return (
-    <header className="bg-gradient-to-r from-[#06182B] via-[#092645] to-[#071F38] border-b border-cyan-900/40 text-white sticky top-0 z-40 shadow-md">
+    <header className="bg-slate-100 border-b border-slate-300 text-slate-900 sticky top-0 z-40 shadow-md">
       {/* Precision Brand Top Accent */}
       <div className="h-[2px] bg-gradient-to-r from-transparent via-[#00B8BC] to-transparent w-full opacity-70" />
 
@@ -29,6 +29,7 @@ export const Header: React.FC<HeaderProps> = ({ onNavigateToDashboard }) => {
             variant="full"
             theme="dark"
             showSubtitle={true}
+            className="h-12 w-40"
             onLogoClick={onNavigateToDashboard}
           />
         </div>

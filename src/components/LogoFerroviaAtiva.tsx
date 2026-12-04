@@ -12,6 +12,7 @@ interface LogoFerroviaAtivaProps {
 }
 
 const CANDIDATE_MONOGRAM_PATHS = [
+  '/monograma-fa-original.png',
   '/LOGO FERROVIA ATIVA.png',
   '/logo-ferrovia-ativa.png',
   '/monograma-fa.png',
@@ -48,7 +49,7 @@ export const MonogramaFA: React.FC<{
         src={effectiveSrc}
         alt="Logo Oficial Ferrovia Ativa"
         onClick={onClick}
-        className={`${className} object-contain shrink-0 transition-all duration-300 ease-out hover:scale-105 hover:brightness-110 hover:drop-shadow-[0_0_10px_rgba(0,200,204,0.45)] active:scale-95 ${
+        className={`${className} object-contain shrink-0 ${
           onClick ? 'cursor-pointer' : ''
         }`}
         style={size ? { width: size, height: 'auto' } : undefined}
@@ -182,11 +183,8 @@ export const LogoFerroviaAtiva: React.FC<LogoFerroviaAtivaProps> = ({
   theme = 'dark',
   className = '',
   height,
-  showSubtitle = true,
   onLogoClick,
 }) => {
-  const isDark = theme === 'dark';
-
   if (variant === 'monogram') {
     return (
       <div className={`inline-flex items-center justify-center relative ${className}`}>
@@ -200,61 +198,22 @@ export const LogoFerroviaAtiva: React.FC<LogoFerroviaAtivaProps> = ({
     );
   }
 
-  return (
-    <div
-      className={`inline-flex items-center gap-2.5 sm:gap-3 select-none relative ${
-        onLogoClick ? 'cursor-pointer group' : ''
-      } ${className}`}
-      onClick={onLogoClick}
-      role={onLogoClick ? "button" : undefined}
-      tabIndex={onLogoClick ? 0 : undefined}
-      onKeyDown={(e) => {
-        if (onLogoClick && (e.key === 'Enter' || e.key === ' ')) {
-          e.preventDefault();
-          onLogoClick();
-        }
-      }}
-    >
-      {/* Monogram Symbol with Smooth Hover Animation */}
-      <div
-        className="relative shrink-0 flex items-center justify-center"
-      >
-        <MonogramaFA
-          className="w-8 h-8 sm:w-10 sm:h-10 transition-all duration-300 ease-out hover:scale-105 hover:brightness-110 active:scale-95 cursor-pointer"
-          idSuffix={`full-${theme}`}
-          onClick={onLogoClick}
-        />
-      </div>
+  const logo = (
+    <img
+      src="/logo-ferrovia-ativa-original.png"
+      alt="Ferrovia Ativa — Gestão Ferroviária"
+      className="block h-auto max-h-full w-full object-contain"
+      style={height ? { height, width: 'auto' } : undefined}
+    />
+  );
 
-      {/* Brand Text Stack */}
-      <div className="flex flex-col justify-center leading-none">
-        <div className="flex items-baseline gap-1.5">
-          <span
-            className={`font-black tracking-tight text-base sm:text-lg font-mono transition-colors ${
-              onLogoClick ? 'group-hover:text-cyan-100' : ''
-            } ${isDark ? 'text-white' : 'text-[#08213D]'}`}
-          >
-            FERROVIA
-          </span>
-          <span className="font-black tracking-tight text-base sm:text-lg font-mono bg-gradient-to-r from-[#009698] to-[#00C8CC] bg-clip-text text-transparent">
-            ATIVA
-          </span>
-        </div>
+  const containerClassName = `inline-flex w-48 max-w-full items-center justify-center ${className}`;
 
-        {showSubtitle && (
-          <div className="flex items-center gap-1.5 mt-0.5">
-            <span className="w-3 sm:w-4 h-[2px] bg-[#00A3A6] rounded-full inline-block" />
-            <span
-              className={`text-[8.5px] sm:text-[9.5px] font-bold tracking-[0.22em] uppercase font-mono ${
-                isDark ? 'text-slate-300' : 'text-[#5A6E82]'
-              }`}
-            >
-              GESTÃO FERROVIÁRIA
-            </span>
-            <span className="w-3 sm:w-4 h-[2px] bg-[#00A3A6] rounded-full inline-block" />
-          </div>
-        )}
-      </div>
-    </div>
+  return onLogoClick ? (
+    <button type="button" onClick={onLogoClick} aria-label="Ir para o Dashboard" className={`${containerClassName} cursor-pointer transition-[filter] duration-300 hover:brightness-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300`}>
+      {logo}
+    </button>
+  ) : (
+    <div className={containerClassName}>{logo}</div>
   );
 };
