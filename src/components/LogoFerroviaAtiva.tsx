@@ -202,15 +202,15 @@ export const LogoFerroviaAtiva: React.FC<LogoFerroviaAtivaProps> = ({
     <img
       src="/logo-ferrovia-ativa-original.png"
       alt="Ferrovia Ativa — Gestão Ferroviária"
-      className="block h-auto w-full object-contain"
+      className="block h-auto max-h-full w-full object-contain"
       style={height ? { height, width: 'auto' } : undefined}
     />
   );
 
-  const containerClassName = `inline-flex w-56 max-w-full items-center justify-center rounded-lg bg-white px-2 sm:w-64 ${className}`;
+  const containerClassName = `inline-flex w-48 max-w-full items-center justify-center ${className}`;
 
   return onLogoClick ? (
-    <button type="button" onClick={onLogoClick} className={`${containerClassName} cursor-pointer`}>
+    <button type="button" onClick={onLogoClick} aria-label="Ir para o Dashboard" className={`${containerClassName} cursor-pointer transition-[filter] duration-300 hover:brightness-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300`}>
       {logo}
     </button>
   ) : (

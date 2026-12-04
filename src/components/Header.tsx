@@ -29,6 +29,7 @@ export const Header: React.FC<HeaderProps> = ({ onNavigateToDashboard }) => {
             variant="full"
             theme="dark"
             showSubtitle={true}
+            className="h-12 w-40"
             onLogoClick={onNavigateToDashboard}
           />
         </div>
