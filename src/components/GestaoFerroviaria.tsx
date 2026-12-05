@@ -885,7 +885,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
       {filteredTrains.length === 0 ? (
         <div className="bg-white border border-slate-300 rounded p-10 text-center text-slate-500 space-y-2">
           <Train className="w-10 h-10 text-slate-400 mx-auto" />
-          <p className="text-xs font-semibold">Nenhuma composição encontrada com os filtros selecionados.</p>
+          <p className="text-xs font-semibold">Nenhuma composição encontrada.</p>
         </div>
       ) : (
         <div className="space-y-6">
