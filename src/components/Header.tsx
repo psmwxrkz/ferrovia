@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useRailway } from '../context/RailwayContext';
 import { useAuth } from '../context/AuthContext';
-import { RefreshCw, ShieldCheck, User, LogOut } from 'lucide-react';
+import { RefreshCw, Trash2, ShieldCheck, User, LogOut } from 'lucide-react';
 import { CnpjDataSourceModal } from './CnpjDataSourceModal';
 import { UserProfileModal } from './UserProfileModal';
 import { LogoFerroviaAtiva } from './LogoFerroviaAtiva';
@@ -11,7 +11,7 @@ export interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ onNavigateToDashboard }) => {
-  const { resetToInitialData } = useRailway();
+  const { resetToInitialData, clearFictitiousData } = useRailway();
   const { userProfile, isSupervisor, logout } = useAuth();
   const [isCnpjModalOpen, setIsCnpjModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
@@ -37,15 +37,26 @@ export const Header: React.FC<HeaderProps> = ({ onNavigateToDashboard }) => {
         {/* Right Actions: Usuário + Departamento + Restaurar (Supervisor) + Sair */}
         <div className="flex items-center gap-2">
           {isSupervisor && (
-            <button
-              type="button"
-              onClick={resetToInitialData}
-              title="Limpar todos registros (VAI SE EXCLUIDO EM BREVE)"
-              className="flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-cyan-950/60 hover:border-[#00A3A6]/50 text-xs transition-all cursor-pointer bg-[#08213D]/80 px-2.5 py-1.5 rounded-md border border-slate-700/80 font-medium shadow-2xs active:scale-95"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="hidden md:inline">Restaurar</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={resetToInitialData}
+                title="Restaurar dados de demonstração (TEG/TEAG, ciclos diários e comparativos)"
+                className="flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-cyan-950/60 hover:border-[#00A3A6]/50 text-xs transition-all cursor-pointer bg-[#08213D]/80 px-2.5 py-1.5 rounded-md border border-slate-700/80 font-medium shadow-2xs active:scale-95"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="hidden md:inline">Dados Fictícios</span>
+              </button>
+              <button
+                type="button"
+                onClick={clearFictitiousData}
+                title="Limpar todos os dados fictícios (trens, relatórios e ciclos de demonstração)"
+                className="flex items-center gap-1.5 text-slate-300 hover:text-rose-200 hover:bg-rose-950/60 hover:border-rose-500/50 text-xs transition-all cursor-pointer bg-[#08213D]/80 px-2.5 py-1.5 rounded-md border border-slate-700/80 font-medium shadow-2xs active:scale-95"
+              >
+                <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                <span className="hidden md:inline">Limpar Fictícios</span>
+              </button>
+            </>
           )}
           {userProfile && (
             <button

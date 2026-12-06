@@ -13,15 +13,49 @@ if (typeof Uint8Array !== 'undefined' && !(Uint8Array.prototype as any).toHex) {
   });
 }
 
-import {StrictMode} from 'react';
-import {createRoot} from 'react-dom/client';
+import { StrictMode, useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
 import { Analytics } from '@vercel/analytics/react';
 import App from './App.tsx';
 import './index.css';
 
+function SafeVercelAnalytics() {
+  const [canMount, setCanMount] = useState(false);
+
+  useEffect(() => {
+    if (import.meta.env.DEV) return;
+    const host = window.location.hostname;
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.endsWith('.run.app')
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    fetch('/_vercel/insights/script.js', { method: 'HEAD' })
+      .then((res) => {
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        if (!cancelled && res.ok && contentType.includes('javascript')) {
+          setCanMount(true);
+        }
+      })
+      .catch(() => {
+        // Not hosted on Vercel with Web Analytics enabled; skip silently.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return canMount ? <Analytics /> : null;
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
-    <Analytics />
+    <SafeVercelAnalytics />
   </StrictMode>,
 );

@@ -17,8 +17,11 @@ import {
   INITIAL_TERMINALS,
   getInitialTrains,
   getInitialShiftReports,
+  buildDemoRestoreData,
   isFictitiousTrain,
   isFictitiousReport,
+  isDemoRestoreTrain,
+  isDemoRestoreReport,
 } from '../data/initialData';
 import {
   getOperationalDayKey,
@@ -115,6 +118,7 @@ interface RailwayContextType {
   resetCustomLogo: () => void;
   getTerminalWagonsRemaining: (terminalId: string) => number;
   resetToInitialData: () => void;
+  clearFictitiousData: () => void;
 }
 
 const RailwayContext = createContext<RailwayContextType | undefined>(undefined);
@@ -939,16 +943,19 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
     setDefaultTerminalProductsState(defaultProducts);
     setClientOptionsState(defaultClients);
-    const freshTrains = getInitialTrains();
-    const freshReports = getInitialShiftReports();
-    setTrains(freshTrains);
-    setShiftReports(freshReports);
-    const initialKeys = new Set<string>();
+
+    const demoData = buildDemoRestoreData();
+    const freshTrains = demoData.trains;
+    const freshReports = demoData.shiftReports;
+    const initialKeys = new Set<string>(demoData.operationalCycles);
     initialKeys.add(getCurrentOperationalDayKey());
     freshReports.forEach((r) => {
       initialKeys.add(getOperationalDayKey(r.date, r.shiftHorario));
     });
     const cyclesArr = Array.from(initialKeys);
+
+    setTrains(freshTrains);
+    setShiftReports(freshReports);
     if (operationalSyncTimerRef.current) {
       clearTimeout(operationalSyncTimerRef.current);
       operationalSyncTimerRef.current = null;
@@ -967,7 +974,111 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     logUserAction(
       'SISTEMA',
       'RESTAURAR_DADOS',
-      'Registros operacionais limpos e configurações restauradas para o padrão'
+      'Dados de demonstração restaurados (previsões TEG/TEAG, trem em descarga TEAG, relatório 19x01 em aberto e ciclos diários finalizados)'
+    );
+
+    showToast(
+      'Dados de demonstração restaurados com sucesso! (TEG/TEAG, ciclos diários e comparativos)',
+      'success'
+    );
+  };
+
+  const clearFictitiousData = () => {
+    const removedTrainIds = new Set<string>();
+    const remainingTrains = trains.filter((t) => {
+      if (isDemoRestoreTrain(t)) {
+        removedTrainIds.add(t.id);
+        return false;
+      }
+      return true;
+    });
+
+    const removedDemoCycleKeys = new Set<string>();
+    let removedReportsCount = 0;
+
+    const remainingReports = shiftReports
+      .filter((r) => {
+        if (isDemoRestoreReport(r)) {
+          removedReportsCount++;
+          removedDemoCycleKeys.add(getOperationalDayKey(r.date, r.shiftHorario));
+          return false;
+        }
+        return true;
+      })
+      .map((r) => {
+        const cleanedItems = (r.railwayItems || []).filter(
+          (item) =>
+            !(item.id && item.id.startsWith('demo-item-')) &&
+            !(item.trainId && (item.trainId.startsWith('demo-train-') || removedTrainIds.has(item.trainId)))
+        );
+        const cleanedLots = (r.acceptanceLots || []).filter(
+          (lot) =>
+            !(lot.id && (lot.id.startsWith('lot-comp-demo-train-') || lot.id.startsWith('lot-acc-demo-train-')))
+        );
+        if (
+          cleanedItems.length === (r.railwayItems || []).length &&
+          cleanedLots.length === (r.acceptanceLots || []).length
+        ) {
+          return r;
+        }
+        return {
+          ...r,
+          railwayItems: cleanedItems,
+          acceptanceLots: cleanedLots,
+        };
+      });
+
+    const currentCycleKey = getCurrentOperationalDayKey();
+    const realReportCycleKeys = new Set<string>(
+      remainingReports.map((r) => getOperationalDayKey(r.date, r.shiftHorario))
+    );
+
+    const remainingCyclesSet = new Set<string>();
+    remainingCyclesSet.add(currentCycleKey);
+    realReportCycleKeys.forEach((k) => remainingCyclesSet.add(k));
+    operationalCycles.forEach((k) => {
+      if (k && !removedDemoCycleKeys.has(k)) {
+        remainingCyclesSet.add(k);
+      }
+    });
+    const remainingCycles = Array.from(remainingCyclesSet);
+
+    const removedTrainsCount = removedTrainIds.size;
+    if (removedTrainsCount === 0 && removedReportsCount === 0) {
+      showToast('Nenhum dado fictício encontrado para limpar.', 'info');
+      return;
+    }
+
+    setTrains(remainingTrains);
+    setShiftReports(remainingReports);
+    if (operationalSyncTimerRef.current) {
+      clearTimeout(operationalSyncTimerRef.current);
+      operationalSyncTimerRef.current = null;
+    }
+    skipNextOperationalEffectRef.current = true;
+    setOperationalCycles(remainingCycles);
+
+    try {
+      localStorage.setItem(STORAGE_TRAINS_KEY, JSON.stringify(remainingTrains));
+      localStorage.setItem(STORAGE_REPORTS_KEY, JSON.stringify(remainingReports));
+      localStorage.setItem(STORAGE_CYCLES_KEY, JSON.stringify(remainingCycles));
+    } catch {
+      // ignore storage errors
+    }
+
+    runTrackedDbWrite(
+      saveAllOperationalStateToDb(remainingReports, remainingCycles, remainingTrains)
+    );
+
+    logUserAction(
+      'SISTEMA',
+      'LIMPAR_FICTICIOS',
+      `Removidos ${removedTrainsCount} trens fictícios e ${removedReportsCount} relatórios fictícios do sistema`
+    );
+
+    showToast(
+      `Dados fictícios limpos com sucesso! (${removedTrainsCount} trens e ${removedReportsCount} relatórios removidos)`,
+      'success'
     );
   };
 
@@ -2597,6 +2708,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
         resetCustomLogo,
         getTerminalWagonsRemaining,
         resetToInitialData,
+        clearFictitiousData,
       }}
     >
       {children}
