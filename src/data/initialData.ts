@@ -294,7 +294,7 @@ export function buildDemoRestoreData(): {
   // TEG — Previsão 1: VLI sem comparativo formalizado
   const tegPrevVliNoComp: TrainForecast = {
     id: 'demo-train-teg-prev-vli-1',
-    trainCode: 'V314',
+    trainCode: 'U74',
     railroad: 'VLI',
     eta: `${todayIso} 21:30`,
     terminalId: 'term-teg',
@@ -337,7 +337,7 @@ export function buildDemoRestoreData(): {
 
   const tegPrevRumoDone: TrainForecast = {
     id: 'demo-train-teg-prev-rumo-2',
-    trainCode: 'Z812',
+    trainCode: 'I66',
     railroad: 'RUMO',
     eta: `${todayIso} 20:10`,
     terminalId: 'term-teg',
@@ -366,7 +366,7 @@ export function buildDemoRestoreData(): {
   // TEG — Previsão 3: RUMO sem comparativo formalizado
   const tegPrevRumoNoComp: TrainForecast = {
     id: 'demo-train-teg-prev-rumo-3',
-    trainCode: 'Z845',
+    trainCode: 'R80',
     railroad: 'RUMO',
     eta: `${todayIso} 23:20`,
     terminalId: 'term-teg',
@@ -409,7 +409,7 @@ export function buildDemoRestoreData(): {
 
   const teagPrevRumoDone: TrainForecast = {
     id: 'demo-train-teag-prev-rumo-1',
-    trainCode: 'A408',
+    trainCode: 'I10',
     railroad: 'RUMO',
     eta: `${todayIso} 21:00`,
     terminalId: 'term-teag',
@@ -438,7 +438,7 @@ export function buildDemoRestoreData(): {
   // TEAG — Previsão 2: MRS com comparativo pendente
   const teagPrevMrsPending: TrainForecast = {
     id: 'demo-train-teag-prev-mrs-2',
-    trainCode: 'K529',
+    trainCode: 'M88',
     railroad: 'MRS',
     eta: `${todayIso} 22:45`,
     terminalId: 'term-teag',
@@ -482,7 +482,7 @@ export function buildDemoRestoreData(): {
 
   const teagActiveDischarge: TrainForecast = {
     id: 'demo-train-teag-descarga-1',
-    trainCode: 'A392',
+    trainCode: 'I84',
     railroad: 'RUMO',
     eta: `${todayIso} 16:40`,
     terminalId: 'term-teag',
