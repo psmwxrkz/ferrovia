@@ -142,47 +142,64 @@ export const DEFAULT_TEAG_CLIENTS = ['CGL', 'CGL-T', 'LDC', 'LDC-T', 'RAIZEN', '
  * garantindo que qualquer trem registrado nos relatórios apareça automaticamente na Gestão Ferroviária
  * mesmo que o nó `composicoes` ainda esteja vazio ou dessincronizado.
  */
+function isPhantomLotTrain(train: TrainForecast): boolean {
+  return Boolean(
+    train?.id &&
+      train.id.startsWith('train-lot-') &&
+      !hasComparativeOperationalRecords(train)
+  );
+}
+
 function reconcileTrainsFromShiftReports(
   baseTrains: TrainForecast[],
   reports: ShiftReport[]
-): { mergedTrains: TrainForecast[]; addedCount: number } {
-  const merged: TrainForecast[] = [...baseTrains];
+): { mergedTrains: TrainForecast[]; addedCount: number; removedGhostCount: number } {
+  // Remove automaticamente trens-fantasma gerados anteriormente pelo bug de reconciliação via acceptanceLots
+  let removedGhostCount = 0;
+  const merged: TrainForecast[] = [];
+  (baseTrains || []).forEach((t) => {
+    if (isPhantomLotTrain(t)) {
+      removedGhostCount += 1;
+      return;
+    }
+    merged.push(t);
+  });
   let addedCount = 0;
 
   if (!reports || reports.length === 0) {
-    return { mergedTrains: merged, addedCount: 0 };
+    return { mergedTrains: merged, addedCount: 0, removedGhostCount };
   }
 
-  // Ordena relatórios do mais recente/em andamento para o mais antigo
-  const sortedReports = [...reports].sort((a, b) => {
-    if (!a.isFinalized && b.isFinalized) return -1;
-    if (a.isFinalized && !b.isFinalized) return 1;
-    const tA = parseBrOrIsoDate(a.updatedAt || a.createdAt || a.finalizedAt || a.date).getTime();
-    const tB = parseBrOrIsoDate(b.updatedAt || b.createdAt || b.finalizedAt || b.date).getTime();
-    return tB - tA;
-  });
-
+  // Coleta TODOS os prefixos marcados como excluídos em qualquer relatório (inclusive demo-rep-d*)
   const deletedCodes = new Set<string>();
-
-  sortedReports.forEach((report) => {
-    if (report.id && report.id.startsWith('demo-rep-d')) {
-      return;
-    }
-
+  reports.forEach((report) => {
     (report.deletedTrainCodes || []).forEach((code) => {
       const clean = String(code || '').trim().toUpperCase();
       if (clean) deletedCodes.add(clean);
     });
+  });
 
-    const lotsByCode = new Map<string, TrainAcceptanceLot>();
-    (report.acceptanceLots || []).forEach((lot) => {
-      const code = String(lot.trainCode || '').trim().toUpperCase();
-      if (code && !lotsByCode.has(code)) {
-        lotsByCode.set(code, lot);
-      }
+  // Reconcilia APENAS relatórios em aberto/rascunho e APENAS previsões (S/DOC / ANTECIPAÇÃO).
+  // Relatórios finalizados e lotes de aceite (acceptanceLots) NUNCA devem fabricar/ressuscitar trens em EM_DESCARGA.
+  const activeDraftReports = reports
+    .filter((r) => {
+      if (!r) return false;
+      if (r.id && r.id.startsWith('demo-rep-d')) return false;
+      if (r.isFinalized && !r.isDraft) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const tA = parseBrOrIsoDate(a.updatedAt || a.createdAt || a.date).getTime();
+      const tB = parseBrOrIsoDate(b.updatedAt || b.createdAt || b.date).getTime();
+      return tB - tA;
     });
 
+  activeDraftReports.forEach((report) => {
     (report.railwayItems || []).forEach((item, idx) => {
+      // Trens em ACEITE / EM_DESCARGA são criados exclusivamente via Registrar Encoste;
+      // nunca recriar um trem ACEITE ausente a partir do relatório de turno.
+      if (item.docStatus === 'ACEITE') return;
+
       const trainCode = String(item.trainCode || '').trim().toUpperCase();
       if (!trainCode || deletedCodes.has(trainCode)) return;
 
@@ -197,27 +214,18 @@ function reconcileTrainsFromShiftReports(
 
       if (exists) return;
 
-      const matchingLot = lotsByCode.get(trainCode);
       const terminalUnit: 'TEG' | 'TEAG' = item.terminalUnit === 'TEAG' ? 'TEAG' : 'TEG';
-      const isAceite = item.docStatus === 'ACEITE';
       const isAntecipacao = item.docStatus === 'ANTECIPAÇÃO';
-      const wagonsCount = Number(item.wagonsCount || matchingLot?.wagonsCount || 60);
+      const wagonsCount = Number(item.wagonsCount || 60);
       const commodity =
         item.commodity ||
-        matchingLot?.product ||
-        matchingLot?.commodity ||
         (terminalUnit === 'TEAG'
           ? report.teagTrainProduct || 'AÇÚCAR'
           : report.tegTrainProduct || 'SOJA');
-      const railroad = (item.railroad || matchingLot?.railroad || '').trim();
-      const client = (item.client || matchingLot?.client || '').trim();
-      const origin = matchingLot?.originName || (client ? `Pátio Origem (${client})` : 'Não informado');
-
-      let docStatusMapped: DocStatus = 'PENDENTE';
-      if (isAceite) docStatusMapped = 'OK_DOCUMENTACAO';
-      else if (isAntecipacao) docStatusMapped = 'EM_ANALISE';
-
-      const initialWagons: WagonItem[] = [];
+      const railroad = (item.railroad || '').trim();
+      const client = (item.client || '').trim();
+      const origin = client ? `Pátio Origem (${client})` : 'Não informado';
+      const docStatusMapped: DocStatus = isAntecipacao ? 'EM_ANALISE' : 'PENDENTE';
 
       const generatedId =
         item.trainId || `train-rt-${report.id.replace(/[^a-zA-Z0-9_-]/g, '')}-${idx}`;
@@ -236,21 +244,17 @@ function reconcileTrainsFromShiftReports(
         origin,
         docStatus: docStatusMapped,
         listStatus: 'AGUARDANDO_FIPS',
-        trainStatus: isAceite ? 'EM_DESCARGA' : 'EM_VIAGEM',
-        acceptanceTime: isAceite ? item.dockingTime || matchingLot?.acceptanceTime || '' : undefined,
-        acceptanceDate: isAceite
-          ? matchingLot?.date || (item.docArrivalTime ? item.docArrivalTime.split(' ')[0] : report.date)
-          : undefined,
+        trainStatus: 'EM_VIAGEM',
         shiftReportId: report.id,
         shiftDocArrivalTime: item.docArrivalTime,
         shiftDocStatus: item.docStatus,
         antecipacaoSetAt: isAntecipacao ? item.antecipacaoSetAt : undefined,
-        dockingTime: item.dockingTime || matchingLot?.acceptanceTime || '',
+        dockingTime: item.dockingTime || '',
         conferenceStatus: item.conferenceStatus || 'NÃO REALIZADA',
         typingStatus: item.typingStatus || 'NÃO REALIZADA',
         confrontationStatus: item.confrontationStatus || 'NÃO REALIZADA',
         comparativoStatus: 'NÃO REALIZADA',
-        client: client,
+        client,
         createdAt: report.createdAt || new Date().toISOString().replace('T', ' ').substring(0, 16),
         locomotives: [
           {
@@ -260,65 +264,13 @@ function reconcileTrainsFromShiftReports(
             position: 'CABECEIRA',
           },
         ],
-        wagons: initialWagons,
-      });
-      addedCount += 1;
-    });
-
-    (report.acceptanceLots || []).forEach((lot, lotIdx) => {
-      const trainCode = String(lot.trainCode || '').trim().toUpperCase();
-      if (!trainCode || deletedCodes.has(trainCode)) return;
-
-      const exists = merged.some(
-        (t) => String(t.trainCode || '').trim().toUpperCase() === trainCode
-      );
-      if (exists) return;
-
-      const terminalUnit: 'TEG' | 'TEAG' = lot.terminalUnit === 'TEAG' ? 'TEAG' : 'TEG';
-      const wagonsCount = Number(lot.wagonsCount || 60);
-      const commodity =
-        lot.product ||
-        lot.commodity ||
-        (terminalUnit === 'TEAG'
-          ? report.teagTrainProduct || 'AÇÚCAR'
-          : report.tegTrainProduct || 'SOJA');
-
-      const initialWagons: WagonItem[] = [];
-
-      merged.push({
-        id: `train-lot-${report.id.replace(/[^a-zA-Z0-9_-]/g, '')}-${lotIdx}`,
-        trainCode,
-        railroad: (lot.railroad || '').trim(),
-        eta: lot.acceptanceTime || report.date || '',
-        terminalId: terminalUnit === 'TEAG' ? 'term-teag' : 'term-teg',
-        terminalName: terminalUnit === 'TEAG' ? 'Terminal TEAG' : 'Terminal TEG',
-        terminalUnit,
-        commodity,
-        wagonsCount,
-        estimatedTonnageTn: wagonsCount * 100,
-        origin: lot.originName || (lot.client?.trim() ? `Pátio Origem (${lot.client.trim()})` : 'Não informado'),
-        docStatus: 'OK_DOCUMENTACAO',
-        listStatus: 'AGUARDANDO_FIPS',
-        trainStatus: 'EM_DESCARGA',
-        acceptanceTime: lot.acceptanceTime || '',
-        acceptanceDate: lot.date || report.date || '',
-        shiftReportId: report.id,
-        shiftDocStatus: 'ACEITE',
-        dockingTime: lot.acceptanceTime || '',
-        conferenceStatus: 'REALIZADA',
-        typingStatus: 'REALIZADA',
-        confrontationStatus: 'REALIZADA',
-        comparativoStatus: 'NÃO REALIZADA',
-        client: (lot.client || '').trim(),
-        createdAt: report.createdAt || new Date().toISOString().replace('T', ' ').substring(0, 16),
-        locomotives: [],
-        wagons: initialWagons,
+        wagons: [],
       });
       addedCount += 1;
     });
   });
 
-  return { mergedTrains: merged, addedCount };
+  return { mergedTrains: merged, addedCount, removedGhostCount };
 }
 
 export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -764,9 +716,12 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           cleanedCyclesSet.add(currentDayKey);
           const cleanedCycles = Array.from(cleanedCyclesSet);
 
-          // Reconcilia composições da Gestão Ferroviária a partir dos Relatórios de Turno salvos no RTDB
-          const { mergedTrains: reconciledTrains, addedCount: reconciledCount } =
-            reconcileTrainsFromShiftReports(cleanedTrains, cleanedReports);
+          // Reconcilia composições da Gestão Ferroviária a partir dos Relatórios de Turno em aberto no RTDB
+          const {
+            mergedTrains: reconciledTrains,
+            addedCount: reconciledCount,
+            removedGhostCount,
+          } = reconcileTrainsFromShiftReports(cleanedTrains, cleanedReports);
 
           if (snapshotData.hasReportsNode || hadFictitiousReports) {
             setShiftReports(cleanedReports);
@@ -775,12 +730,13 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
           setTrains(reconciledTrains);
 
-          // Persiste no RTDB caso tenha purgado registros fictícios OU reconciliado composições faltantes
+          // Persiste no RTDB caso tenha purgado registros fictícios/fantasmas OU reconciliado composições faltantes
           if (
             hadFictitiousReports ||
             hadFictitiousTrains ||
             hasOrphanEmptyPastCycles ||
-            reconciledCount > 0
+            reconciledCount > 0 ||
+            removedGhostCount > 0
           ) {
             runTrackedDbWrite(
               saveAllOperationalStateToDb(cleanedReports, cleanedCycles, reconciledTrains)
@@ -988,7 +944,11 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const clearFictitiousData = () => {
     const removedTrainIds = new Set<string>();
     const remainingTrains = trains.filter((t) => {
-      if (isDemoRestoreTrain(t)) {
+      if (
+        isDemoRestoreTrain(t) ||
+        isPhantomLotTrain(t) ||
+        (t.shiftReportId && t.shiftReportId.startsWith('demo-rep-'))
+      ) {
         removedTrainIds.add(t.id);
         return false;
       }
@@ -1154,8 +1114,12 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           ? undefined
           : existing.antecipacaoSetAt;
 
+        const existingDischargedCount = existing.wagons?.filter((w) => w.isDischarged).length || 0;
+        const existingIsFullyDischarged =
+          (existing.wagons?.length || 0) > 0 && existingDischargedCount === existing.wagons.length;
+
         const updatedTrainStatus: TrainStatus = isAceite
-          ? (existing.trainStatus === 'CONCLUIDO' ? 'CONCLUIDO' : 'EM_DESCARGA')
+          ? (existing.trainStatus === 'CONCLUIDO' || existingIsFullyDischarged ? 'CONCLUIDO' : 'EM_DESCARGA')
           : isAntecipacao
           ? (existing.trainStatus === 'EM_DESCARGA' ? 'EM_VIAGEM' : existing.trainStatus)
           : existing.trainStatus;
@@ -1206,8 +1170,6 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           commodity: item.commodity || existing.commodity,
         });
       } else {
-        const trainId = `train-rt-${baseNowMs}-${idx}`;
-        const wagonsCount = Number(item.wagonsCount) > 0 ? Number(item.wagonsCount) : 0;
         const isAceite = item.docStatus === 'ACEITE';
         const isAntecipacao = item.docStatus === 'ANTECIPAÇÃO';
         const resolvedAntecipacaoSetAt = isAntecipacao
@@ -1218,6 +1180,15 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           ...item,
           antecipacaoSetAt: resolvedAntecipacaoSetAt,
         });
+
+        // Nunca fabricar um novo card EM_DESCARGA (ACEITE) a partir do Relatório de Turno:
+        // trens em ACEITE só podem entrar em Gestão Ferroviária via "Registrar Encoste".
+        if (isAceite) {
+          return;
+        }
+
+        const trainId = `train-rt-${baseNowMs}-${idx}`;
+        const wagonsCount = Number(item.wagonsCount) > 0 ? Number(item.wagonsCount) : 0;
 
         newTrainsToUpsert.push({
           id: trainId,
@@ -1233,8 +1204,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           origin: item.client?.trim() ? `Pátio Origem (${item.client.trim()})` : 'Não informado',
           docStatus: docStatusMapped,
           listStatus: 'AGUARDANDO_FIPS',
-          trainStatus: isAceite ? 'EM_DESCARGA' : 'EM_VIAGEM',
-          acceptanceTime: isAceite ? (item.dockingTime || '') : undefined,
+          trainStatus: 'EM_VIAGEM',
           shiftReportId: reportId,
           shiftDocArrivalTime: item.docArrivalTime,
           shiftDocStatus: item.docStatus,

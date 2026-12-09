@@ -338,6 +338,51 @@ export const getAccumulatedDataForNewReport = (
     });
   };
 
+  const isDemoPastLot = (lot: TrainAcceptanceLot): boolean =>
+    Boolean(
+      lot?.id &&
+        (lot.id.startsWith('lot-comp-demo-train-d') || lot.id.startsWith('lot-acc-demo-train-d'))
+    );
+
+  const findMatchingTrain = (trainCode?: string, trainId?: string): TrainForecast | undefined => {
+    if (!activeTrains || activeTrains.length === 0) return undefined;
+    const codeUpper = (trainCode || '').trim().toUpperCase();
+    return activeTrains.find(
+      (t) =>
+        (trainId && t.id === trainId) ||
+        (codeUpper && (t.trainCode || '').trim().toUpperCase() === codeUpper)
+    );
+  };
+
+  const isTrainStillPendingForecast = (trainCode?: string, trainId?: string): boolean => {
+    if (!activeTrains) return true;
+    const matched = findMatchingTrain(trainCode, trainId);
+    if (!matched) return false;
+    if (matched.archivedFromDeletedReport || matched.trainStatus === 'CONCLUIDO') return false;
+    const dischargedCount = matched.wagons?.filter((w) => w.isDischarged).length || 0;
+    const isFullyDischarged =
+      (matched.wagons?.length || 0) > 0 && dischargedCount === matched.wagons.length;
+    if (isFullyDischarged) return false;
+    const isEmDescarga =
+      matched.trainStatus === 'EM_DESCARGA' ||
+      matched.shiftDocStatus === 'ACEITE' ||
+      Boolean(matched.acceptanceTime && matched.acceptanceTime.trim());
+    return !isEmDescarga;
+  };
+
+  const isTrainArchivedInActiveList = (trainCode?: string): boolean => {
+    if (!activeTrains || !trainCode) return false;
+    const codeUpper = trainCode.trim().toUpperCase();
+    if (!codeUpper) return false;
+    const hasActiveMatch = activeTrains.some(
+      (t) => !t.archivedFromDeletedReport && (t.trainCode || '').trim().toUpperCase() === codeUpper
+    );
+    if (hasActiveMatch) return false;
+    return activeTrains.some(
+      (t) => Boolean(t.archivedFromDeletedReport) && (t.trainCode || '').trim().toUpperCase() === codeUpper
+    );
+  };
+
   if (!reports || reports.length === 0) {
     const dischargeMap = new Map<string, RailwayShiftTrainItem>();
     const lotsMap = new Map<string, TrainAcceptanceLot>();
@@ -366,7 +411,7 @@ export const getAccumulatedDataForNewReport = (
 
   if (currentCycleReports.length === 0) {
     // If no reports exist yet in this activeOpKey cycle, find the chronologically most recent report
-    // before or on this date to carry over pending S/DOC / ANTECIPAÇÃO trains
+    // before or on this date only to carry over still-active pending S/DOC / ANTECIPAÇÃO trains
     const sortedAll = [...reports].sort((a, b) => {
       const dateA = parseBrOrIsoDate(a.date).getTime();
       const dateB = parseBrOrIsoDate(b.date).getTime();
@@ -385,29 +430,40 @@ export const getAccumulatedDataForNewReport = (
         ? previousReports[previousReports.length - 1]
         : sortedAll[sortedAll.length - 1] || null;
 
+    const deletedCodes = new Set<string>();
+    reports.forEach((rep) => {
+      (rep.deletedTrainCodes || []).forEach((c) => {
+        const clean = String(c || '').trim().toUpperCase();
+        if (clean) deletedCodes.add(clean);
+      });
+    });
+
     const sdocAndAnticipationTrainsMap = new Map<string, RailwayShiftTrainItem>();
     const dischargeTrainsMap = new Map<string, RailwayShiftTrainItem>();
-    if (globalLastReport && globalLastReport.railwayItems) {
+    if (
+      globalLastReport &&
+      globalLastReport.railwayItems &&
+      !(globalLastReport.id && globalLastReport.id.startsWith('demo-rep-d'))
+    ) {
       globalLastReport.railwayItems.forEach((item) => {
-        if (item.docStatus === 'ACEITE') {
-          dischargeTrainsMap.set(item.id || item.trainCode, { ...item });
-        } else if (item.docStatus === 'S/DOC' || item.docStatus === 'ANTECIPAÇÃO') {
-          sdocAndAnticipationTrainsMap.set(item.id || item.trainCode, {
-            ...item,
-            dockingTime: '', // Vem em branco para novo relatório não deixar de atualizar
-          });
+        const code = (item.trainCode || '').trim().toUpperCase();
+        if (!code || deletedCodes.has(code)) return;
+
+        // Nunca ressuscitar trens ACEITE de dias anteriores já finalizados;
+        // trens ainda efetivamente em descarga são sincronizados exclusivamente via mergeActiveTrainsInDischarge.
+        if (item.docStatus === 'S/DOC' || item.docStatus === 'ANTECIPAÇÃO') {
+          if (isTrainStillPendingForecast(code, item.trainId)) {
+            sdocAndAnticipationTrainsMap.set(code, {
+              ...item,
+              dockingTime: '', // Vem em branco para novo relatório não deixar de atualizar
+            });
+          }
         }
       });
     }
 
-    // Also gather acceptance lots from globalLastReport
+    // Novo ciclo operacional inicia com lotes zerados; apenas trens efetivamente em descarga ativa entram aqui
     const globalLotsMap = new Map<string, TrainAcceptanceLot>();
-    if (globalLastReport && globalLastReport.acceptanceLots) {
-      globalLastReport.acceptanceLots.forEach((lot) => {
-        const key = `${lot.trainCode}_${lot.client}_${lot.acceptanceTime}_${lot.originName}_${lot.wagonsCount}`;
-        globalLotsMap.set(key, lot);
-      });
-    }
 
     // Sincronizar trens e lotes em descarga ativa atual e antecipação
     mergeActiveTrainsInDischarge(dischargeTrainsMap, globalLotsMap, sdocAndAnticipationTrainsMap);
@@ -427,29 +483,48 @@ export const getAccumulatedDataForNewReport = (
   const lastReportInCycle = currentCycleReports[currentCycleReports.length - 1];
   const { nextShift } = getNextShiftHorario(lastReportInCycle.shiftHorario);
 
-  // 1. Gather all acceptance lots in this operational cycle
+  const cycleDeletedCodes = new Set<string>();
+  currentCycleReports.forEach((rep) => {
+    (rep.deletedTrainCodes || []).forEach((c) => {
+      const clean = String(c || '').trim().toUpperCase();
+      if (clean) cycleDeletedCodes.add(clean);
+    });
+  });
+
+  // 1. Gather all valid acceptance lots in this operational cycle
   const lotsMap = new Map<string, TrainAcceptanceLot>();
   currentCycleReports.forEach((rep) => {
     if (rep.acceptanceLots) {
       rep.acceptanceLots.forEach((lot) => {
-        const key = `${lot.trainCode}_${lot.client}_${lot.acceptanceTime}_${lot.originName}_${lot.wagonsCount}`;
+        const code = (lot.trainCode || '').trim().toUpperCase();
+        if (isDemoPastLot(lot)) return;
+        if (code && (cycleDeletedCodes.has(code) || isTrainArchivedInActiveList(code))) return;
+        const key = `${code}_${lot.client}_${lot.acceptanceTime}_${lot.originName}_${lot.wagonsCount}`;
         lotsMap.set(key, lot);
       });
     }
   });
 
-  // 2. Gather trains with status 'ACEITE' (em descarga), 'S/DOC' e 'ANTECIPAÇÃO' from last report in current cycle
+  // 2. Gather still-pending 'S/DOC' e 'ANTECIPAÇÃO' from last report in current cycle;
+  //    trens em descarga ativa (ACEITE) vêm de activeTrains para não ressuscitar trens já CONCLUIDOS/excluídos.
   const sdocAndAnticipationTrainsMap = new Map<string, RailwayShiftTrainItem>();
   const dischargeTrainsMap = new Map<string, RailwayShiftTrainItem>();
   if (lastReportInCycle && lastReportInCycle.railwayItems) {
     lastReportInCycle.railwayItems.forEach((item) => {
+      const code = (item.trainCode || '').trim().toUpperCase();
+      if (!code || cycleDeletedCodes.has(code)) return;
+
       if (item.docStatus === 'ACEITE') {
-        dischargeTrainsMap.set(item.id || item.trainCode, { ...item });
+        if (!activeTrains) {
+          dischargeTrainsMap.set(code, { ...item });
+        }
       } else if (item.docStatus === 'S/DOC' || item.docStatus === 'ANTECIPAÇÃO') {
-        sdocAndAnticipationTrainsMap.set(item.id || item.trainCode, {
-          ...item,
-          dockingTime: '', // Vem em branco para novo relatório não deixar de atualizar
-        });
+        if (isTrainStillPendingForecast(code, item.trainId)) {
+          sdocAndAnticipationTrainsMap.set(code, {
+            ...item,
+            dockingTime: '', // Vem em branco para novo relatório não deixar de atualizar
+          });
+        }
       }
     });
   }

@@ -222,8 +222,8 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
   // Operational day accumulated data for new reports
   const autoData = useMemo(() => {
     if (initialReport) return null;
-    return getAccumulatedDataForNewReport(shiftReports, targetOpDateKey || undefined, trains);
-  }, [initialReport, shiftReports, targetOpDateKey, trains]);
+    return getAccumulatedDataForNewReport(shiftReports, targetOpDateKey || undefined, allTrains);
+  }, [initialReport, shiftReports, targetOpDateKey, allTrains]);
 
   // Top header states
   const [balancistaName, setBalancistaName] = useState(
@@ -478,18 +478,47 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
   const [railwayRows, setRailwayRows] = useState<RailwayShiftTrainItem[]>(() => {
     const combined: RailwayShiftTrainItem[] = [];
     const addedCodes = new Set<string>();
+    const activeTrainsPool = trains || [];
+    const isFinalizedEdit = Boolean(initialReport?.isFinalized);
+
+    const isTrainConcludedOrArchived = (codeUpper: string, trainId?: string): boolean => {
+      const matchedActive = activeTrainsPool.find(
+        (t) =>
+          (trainId && t.id === trainId) ||
+          (codeUpper && t.trainCode.trim().toUpperCase() === codeUpper)
+      );
+      if (matchedActive) {
+        if (matchedActive.trainStatus === 'CONCLUIDO') return true;
+        const dCount = matchedActive.wagons?.filter((w) => w.isDischarged).length || 0;
+        return (matchedActive.wagons?.length || 0) > 0 && dCount === matchedActive.wagons.length;
+      }
+      return (allTrains || []).some(
+        (t) =>
+          Boolean(t.archivedFromDeletedReport) &&
+          ((trainId && t.id === trainId) ||
+            (codeUpper && t.trainCode.trim().toUpperCase() === codeUpper))
+      );
+    };
 
     if (initialReport?.railwayItems && initialReport.railwayItems.length > 0) {
       initialReport.railwayItems.forEach((item) => {
         const code = item.trainCode.trim().toUpperCase();
         if (!addedCodes.has(code)) {
-          addedCodes.add(code);
-          const matchedTrain = (trains || []).find(
+          const matchedTrain = activeTrainsPool.find(
             (t) => (item.trainId && t.id === item.trainId) || t.trainCode.trim().toUpperCase() === code
           );
+          // Ignora linhas fantasmas antigas geradas por train-lot-* em rascunhos
+          const isPhantomItem =
+            !isFinalizedEdit &&
+            !matchedTrain &&
+            ((item.trainId && item.trainId.startsWith('train-lot-')) ||
+              (item.id && item.id.includes('train-lot-')));
+          if (isPhantomItem) return;
+
+          addedCodes.add(code);
           const compOk = matchedTrain ? isTrainComparativoOk(matchedTrain) : false;
           const isMatchedAccepted = Boolean(
-            !initialReport.isFinalized &&
+            !isFinalizedEdit &&
               matchedTrain &&
               (matchedTrain.trainStatus === 'EM_DESCARGA' ||
                 matchedTrain.shiftDocStatus === 'ACEITE' ||
@@ -523,45 +552,46 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
       });
     }
 
-    // 1. Trens em descarga (ACEITE) do relatório anterior no ciclo
-    if (autoData?.dischargeTrains && autoData.dischargeTrains.length > 0) {
+    // 1. Trens em descarga (ACEITE) do relatório anterior no ciclo (somente quando não editando relatório finalizado)
+    if (!isFinalizedEdit && autoData?.dischargeTrains && autoData.dischargeTrains.length > 0) {
       autoData.dischargeTrains.forEach((item) => {
         const code = item.trainCode.trim().toUpperCase();
-        if (!addedCodes.has(code)) {
-          addedCodes.add(code);
-          const matchedTrain = (trains || []).find(
-            (t) => (item.trainId && t.id === item.trainId) || t.trainCode.trim().toUpperCase() === code
-          );
-          const compOk = matchedTrain ? isTrainComparativoOk(matchedTrain) : false;
-          const syncedDockingTime =
-            item.docStatus === 'ACEITE' && matchedTrain?.acceptanceTime?.trim()
-              ? matchedTrain.acceptanceTime.trim()
-              : item.dockingTime;
-          combined.push({
-            ...item,
-            trainId: item.trainId || matchedTrain?.id,
-            originalTrainCode: item.originalTrainCode || item.trainCode,
-            dockingTime: syncedDockingTime,
-            wagonsCount: compOk && matchedTrain
-              ? matchedTrain.wagons.length
-              : (item.wagonsCount || matchedTrain?.wagonsCount),
-            comparativoStatus: matchedTrain
-              ? (compOk ? 'REALIZADA' : 'NÃO REALIZADA')
-              : (item.comparativoStatus || 'NÃO REALIZADA'),
-          });
-        }
+        if (!code || addedCodes.has(code)) return;
+        if (isTrainConcludedOrArchived(code, item.trainId)) return;
+
+        addedCodes.add(code);
+        const matchedTrain = activeTrainsPool.find(
+          (t) => (item.trainId && t.id === item.trainId) || t.trainCode.trim().toUpperCase() === code
+        );
+        const compOk = matchedTrain ? isTrainComparativoOk(matchedTrain) : false;
+        const syncedDockingTime =
+          item.docStatus === 'ACEITE' && matchedTrain?.acceptanceTime?.trim()
+            ? matchedTrain.acceptanceTime.trim()
+            : item.dockingTime;
+        combined.push({
+          ...item,
+          trainId: item.trainId || matchedTrain?.id,
+          originalTrainCode: item.originalTrainCode || item.trainCode,
+          dockingTime: syncedDockingTime,
+          wagonsCount: compOk && matchedTrain
+            ? matchedTrain.wagons.length
+            : (item.wagonsCount || matchedTrain?.wagonsCount),
+          comparativoStatus: matchedTrain
+            ? (compOk ? 'REALIZADA' : 'NÃO REALIZADA')
+            : (item.comparativoStatus || 'NÃO REALIZADA'),
+        });
       });
     }
 
-    // 2. Trens que estão em descarga ativa (trains)
-    if (trains && trains.length > 0) {
-      trains.forEach((t) => {
+    // 2. Trens que estão em descarga ativa (activeTrainsPool) — somente para novos relatórios/rascunhos
+    if (!isFinalizedEdit && activeTrainsPool.length > 0) {
+      activeTrainsPool.forEach((t) => {
         const dischargedCount = t.wagons?.filter((w) => w.isDischarged).length || 0;
         const isFullyDischarged = (t.wagons?.length || 0) > 0 && dischargedCount === t.wagons.length;
         const isEmDescarga =
           t.trainStatus === 'EM_DESCARGA' ||
           t.shiftDocStatus === 'ACEITE' ||
-          Boolean(t.acceptanceTime);
+          Boolean(t.acceptanceTime && t.acceptanceTime.trim());
 
         if (isEmDescarga && !isFullyDischarged && t.trainStatus !== 'CONCLUIDO') {
           const code = t.trainCode.trim().toUpperCase();
@@ -594,14 +624,14 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
       });
     }
 
-    // 3. Trens em antecipação / pátio / viagem cadastrados na Gestão Ferroviária
-    if (trains && trains.length > 0) {
-      trains.forEach((t) => {
+    // 3. Trens em antecipação / pátio / viagem cadastrados na Gestão Ferroviária — somente para novos relatórios/rascunhos
+    if (!isFinalizedEdit && activeTrainsPool.length > 0) {
+      activeTrainsPool.forEach((t) => {
         if (t.trainStatus === 'CONCLUIDO') return;
         const isEmDescarga =
           t.trainStatus === 'EM_DESCARGA' ||
           t.shiftDocStatus === 'ACEITE' ||
-          Boolean(t.acceptanceTime);
+          Boolean(t.acceptanceTime && t.acceptanceTime.trim());
 
         if (!isEmDescarga) {
           const code = t.trainCode.trim().toUpperCase();
@@ -636,59 +666,109 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
     }
 
     // 4. Trens em antecipação / S/DOC do relatório anterior (autoData)
-    if (autoData?.anticipationTrains && autoData.anticipationTrains.length > 0) {
+    if (!isFinalizedEdit && autoData?.anticipationTrains && autoData.anticipationTrains.length > 0) {
       autoData.anticipationTrains.forEach((item) => {
         const code = item.trainCode.trim().toUpperCase();
-        if (!addedCodes.has(code)) {
-          addedCodes.add(code);
-          const matchedTrain = (trains || []).find(
-            (t) => (item.trainId && t.id === item.trainId) || t.trainCode.trim().toUpperCase() === code
-          );
-          const compOk = matchedTrain ? isTrainComparativoOk(matchedTrain) : false;
-          combined.push({
-            ...item,
-            antecipacaoSetAt:
-              item.docStatus === 'ANTECIPAÇÃO'
-                ? item.antecipacaoSetAt || matchedTrain?.antecipacaoSetAt
-                : item.docStatus === 'S/DOC'
-                ? undefined
-                : item.antecipacaoSetAt,
-            trainId: item.trainId || matchedTrain?.id,
-            originalTrainCode: item.originalTrainCode || item.trainCode,
-            dockingTime: !initialReport ? '' : (item.dockingTime || ''),
-            wagonsCount: compOk && matchedTrain
-              ? matchedTrain.wagons.length
-              : (item.wagonsCount || matchedTrain?.wagonsCount),
-            comparativoStatus: matchedTrain
-              ? (compOk ? 'REALIZADA' : 'NÃO REALIZADA')
-              : (item.comparativoStatus || 'NÃO REALIZADA'),
-          });
-        }
+        if (!code || addedCodes.has(code)) return;
+        if (isTrainConcludedOrArchived(code, item.trainId)) return;
+
+        addedCodes.add(code);
+        const matchedTrain = activeTrainsPool.find(
+          (t) => (item.trainId && t.id === item.trainId) || t.trainCode.trim().toUpperCase() === code
+        );
+        const compOk = matchedTrain ? isTrainComparativoOk(matchedTrain) : false;
+        combined.push({
+          ...item,
+          antecipacaoSetAt:
+            item.docStatus === 'ANTECIPAÇÃO'
+              ? item.antecipacaoSetAt || matchedTrain?.antecipacaoSetAt
+              : item.docStatus === 'S/DOC'
+              ? undefined
+              : item.antecipacaoSetAt,
+          trainId: item.trainId || matchedTrain?.id,
+          originalTrainCode: item.originalTrainCode || item.trainCode,
+          dockingTime: !initialReport ? '' : (item.dockingTime || ''),
+          wagonsCount: compOk && matchedTrain
+            ? matchedTrain.wagons.length
+            : (item.wagonsCount || matchedTrain?.wagonsCount),
+          comparativoStatus: matchedTrain
+            ? (compOk ? 'REALIZADA' : 'NÃO REALIZADA')
+            : (item.comparativoStatus || 'NÃO REALIZADA'),
+        });
       });
     }
 
     return combined;
   });
 
-  // Detalhamento de Aceite dos Trens (Mantém acumulado do ciclo diário atual e trens em descarga)
+  // Detalhamento de Aceite dos Trens (Mantém acumulado APENAS do ciclo diário atual e trens em descarga ativa)
   const [isAcceptanceModalOpen, setIsAcceptanceModalOpen] = useState(false);
   const [hasOpenedAcceptanceModal, setHasOpenedAcceptanceModal] = useState(false);
   const [acceptanceLots, setAcceptanceLots] = useState<TrainAcceptanceLot[]>(() => {
     const lots: TrainAcceptanceLot[] = [];
     const coveredTrainCodes = new Set<string>();
+    const activeTrainsPool = trains || [];
+    const isFinalizedEdit = Boolean(initialReport?.isFinalized);
+    const initialOpKey = getOperationalDayKey(
+      ensureDateBR(
+        initialReport?.date || targetOpDateKey || autoData?.suggestedDate || todayStr
+      ),
+      (initialReport
+        ? initialReport.shiftHorario || '07x13'
+        : targetShiftHorario || autoData?.suggestedShift || '07x13') as ShiftHorario
+    );
+
+    const sameCycleReports = (shiftReports || []).filter(
+      (rep) => getOperationalDayKey(rep.date, rep.shiftHorario) === initialOpKey
+    );
+
+    const cycleDeletedCodes = new Set<string>();
+    (initialReport?.deletedTrainCodes || []).forEach((c) => {
+      const clean = String(c || '').trim().toUpperCase();
+      if (clean) cycleDeletedCodes.add(clean);
+    });
+    sameCycleReports.forEach((rep) => {
+      (rep.deletedTrainCodes || []).forEach((c) => {
+        const clean = String(c || '').trim().toUpperCase();
+        if (clean) cycleDeletedCodes.add(clean);
+      });
+    });
+
+    const isDemoPastLot = (lot: TrainAcceptanceLot): boolean =>
+      Boolean(
+        lot?.id &&
+          (lot.id.startsWith('lot-comp-demo-train-d') ||
+            lot.id.startsWith('lot-acc-demo-train-d'))
+      );
+
+    const isArchivedOnlyCode = (codeUpper: string): boolean => {
+      if (!codeUpper) return false;
+      const hasActive = activeTrainsPool.some(
+        (t) => t.trainCode.trim().toUpperCase() === codeUpper
+      );
+      if (hasActive) return false;
+      return (allTrains || []).some(
+        (t) => Boolean(t.archivedFromDeletedReport) && t.trainCode.trim().toUpperCase() === codeUpper
+      );
+    };
 
     const getSyncedLotTime = (lot: TrainAcceptanceLot) => {
       const code = (lot.trainCode || '').trim().toUpperCase();
       if (!code) return lot.acceptanceTime;
-      const matched = (trains || []).find((t) => t.trainCode.trim().toUpperCase() === code);
+      const matched = activeTrainsPool.find((t) => t.trainCode.trim().toUpperCase() === code);
       return matched?.acceptanceTime?.trim() || lot.acceptanceTime;
     };
 
-    // 1. Preserva TODOS os lotes do relatório inicial (suporta múltiplos lotes por trem)
+    // 1. Preserva os lotes do relatório inicial (suporta múltiplos lotes por trem),
+    //    removendo lotes vazados de ciclos passados/demo em rascunhos antigos.
     if (initialReport?.acceptanceLots && initialReport.acceptanceLots.length > 0) {
       const initialCodes = new Set<string>();
       initialReport.acceptanceLots.forEach((lot) => {
         const c = (lot.trainCode || '').trim().toUpperCase();
+        if (!isFinalizedEdit) {
+          if (isDemoPastLot(lot)) return;
+          if (c && (cycleDeletedCodes.has(c) || isArchivedOnlyCode(c))) return;
+        }
         if (c) initialCodes.add(c);
         lots.push({
           ...lot,
@@ -700,10 +780,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
     }
 
     // 2. Lotes acumulados do ciclo para novos relatórios (suporta múltiplos lotes por trem)
-    if (autoData?.accumulatedAcceptanceLots && autoData.accumulatedAcceptanceLots.length > 0) {
+    if (!initialReport && autoData?.accumulatedAcceptanceLots && autoData.accumulatedAcceptanceLots.length > 0) {
       const autoCodes = new Set<string>();
       autoData.accumulatedAcceptanceLots.forEach((lot) => {
         const c = (lot.trainCode || '').trim().toUpperCase();
+        if (isDemoPastLot(lot)) return;
+        if (c && (cycleDeletedCodes.has(c) || isArchivedOnlyCode(c))) return;
         if (!c || !coveredTrainCodes.has(c)) {
           if (c) autoCodes.add(c);
           lots.push({
@@ -716,12 +798,15 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
       autoCodes.forEach((c) => coveredTrainCodes.add(c));
     }
 
-    // 3. Puxar lotes existentes nos relatórios de turno recentes para composições ainda não cobertas
-    if (shiftReports && shiftReports.length > 0) {
-      shiftReports.forEach((rep) => {
+    // 3. Puxar lotes existentes APENAS nos relatórios do MESMO ciclo operacional (nunca de dias anteriores!)
+    if (!isFinalizedEdit && sameCycleReports.length > 0) {
+      sameCycleReports.forEach((rep) => {
+        if (initialReport && rep.id === initialReport.id) return;
         const repCodes = new Set<string>();
         (rep.acceptanceLots || []).forEach((lot) => {
           const c = (lot.trainCode || '').trim().toUpperCase();
+          if (isDemoPastLot(lot)) return;
+          if (c && (cycleDeletedCodes.has(c) || isArchivedOnlyCode(c))) return;
           if (c && !coveredTrainCodes.has(c)) {
             repCodes.add(c);
             lots.push({
@@ -735,9 +820,9 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
       });
     }
 
-    // 4. Garantir que todos os trens atualmente em descarga tenham lotes gerados conforme dados do Comparativo
-    if (trains && trains.length > 0) {
-      trains.forEach((t) => {
+    // 4. Garantir que todos os trens atualmente em descarga ativa tenham lotes gerados conforme o Comparativo
+    if (!isFinalizedEdit && activeTrainsPool.length > 0) {
+      activeTrainsPool.forEach((t) => {
         const dischargedCount = t.wagons?.filter((w) => w.isDischarged).length || 0;
         const isFullyDischarged = (t.wagons?.length || 0) > 0 && dischargedCount === t.wagons.length;
         const isEmDescarga =
