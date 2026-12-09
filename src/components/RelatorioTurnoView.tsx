@@ -481,7 +481,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                   setSearchQuery(e.target.value);
                   setCurrentPage(1);
                 }}
-                placeholder="Data, balancista, trem, turno..."
+                placeholder="Data, turno, trem, balancista..."
                 className="w-full h-8 pl-2.5 pr-7 bg-slate-50 focus:bg-white border border-slate-300 rounded-md text-xs font-mono text-slate-900 placeholder-slate-400 focus:outline-none focus:border-cyan-600"
               />
               {searchQuery && (

@@ -715,7 +715,7 @@ export function buildDemoRestoreData(): {
     date: todayKey,
     balancistaName: 'Thayssa Castro',
     shiftHorario: '13x19',
-    shiftLetter: 'B',
+    shiftLetter: 'D',
     terminalId: 'term-teg-teag',
     terminalName: 'Balança TEG / TEAG',
     wagonPositions: buildDemoWagonPositions(2),
@@ -754,7 +754,7 @@ export function buildDemoRestoreData(): {
     date: todayKey,
     balancistaName: 'Iasmin Goes',
     shiftHorario: '19x01',
-    shiftLetter: 'C',
+    shiftLetter: 'E',
     terminalId: 'term-teg-teag',
     terminalName: 'Balança TEG / TEAG',
     wagonPositions: buildDemoWagonPositions(3),
@@ -898,9 +898,9 @@ export function buildDemoRestoreData(): {
     endHour: string;
   }> = [
     { horario: '07x13', letter: 'A', balancista: 'Daniel Florêncio', endHour: '13:02' },
-    { horario: '13x19', letter: 'B', balancista: 'Thayssa Castro', endHour: '19:03' },
-    { horario: '19x01', letter: 'C', balancista: 'Iasmin Goes', endHour: '01:04' },
-    { horario: '01x07', letter: 'D', balancista: 'Giovanna Vieira', endHour: '06:58' },
+    { horario: '13x19', letter: 'D', balancista: 'Thayssa Castro', endHour: '19:03' },
+    { horario: '19x01', letter: 'E', balancista: 'Iasmin Goes', endHour: '01:04' },
+    { horario: '01x07', letter: 'B', balancista: 'Caic Roberto', endHour: '06:58' },
   ];
 
   pastCycleConfigs.forEach((cfg) => {
