@@ -32,4 +32,20 @@
   will-change: transform;
 }
 
+@keyframes subtleEmeraldPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55), 0 2px 6px rgba(16, 185, 129, 0.35);
+    background-color: #059669;
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0), 0 4px 16px rgba(52, 211, 153, 0.65);
+    background-color: #10b981;
+  }
+}
 
+.animate-subtle-emerald-pulse {
+  animation: subtleEmeraldPulse 1.8s ease-in-out infinite !important;
+  will-change: transform, box-shadow;
+}

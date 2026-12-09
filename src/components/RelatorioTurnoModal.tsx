@@ -672,6 +672,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
 
   // Detalhamento de Aceite dos Trens (Mantém acumulado do ciclo diário atual e trens em descarga)
   const [isAcceptanceModalOpen, setIsAcceptanceModalOpen] = useState(false);
+  const [hasOpenedAcceptanceModal, setHasOpenedAcceptanceModal] = useState(false);
   const [acceptanceLots, setAcceptanceLots] = useState<TrainAcceptanceLot[]>(() => {
     const lots: TrainAcceptanceLot[] = [];
     const coveredTrainCodes = new Set<string>();
@@ -2010,8 +2011,13 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                     {(acceptedTrains.length > 0 || acceptanceLots.length > 0) && (
                       <button
                         type="button"
-                        onClick={() => setIsAcceptanceModalOpen(true)}
-                        className="px-2.5 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-bold text-[10px] rounded uppercase tracking-wide transition-colors cursor-pointer border border-emerald-500 inline-flex items-center justify-center gap-1 shadow-xs"
+                        onClick={() => {
+                          setHasOpenedAcceptanceModal(true);
+                          setIsAcceptanceModalOpen(true);
+                        }}
+                        className={`px-2.5 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-bold text-[10px] rounded uppercase tracking-wide transition-colors cursor-pointer border border-emerald-400 inline-flex items-center justify-center gap-1 shadow-xs${
+                          !hasOpenedAcceptanceModal ? ' animate-subtle-emerald-pulse' : ''
+                        }`}
                       >
                         DETALHAMENTO DE ACEITE
                       </button>
