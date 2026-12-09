@@ -797,12 +797,19 @@ const parseRawUserProfile = (
       ? raw.name.trim()
       : email.split('@')[0] || 'Usuário';
 
+  const mustChangePassword =
+    raw.mustChangePassword === true ||
+    raw.trocarSenhaPrimeiroAcesso === true ||
+    raw.primeiroAcesso === true;
+
   return {
     uid: typeof raw.uid === 'string' && raw.uid.trim() ? raw.uid.trim() : fallbackUid || dbKey,
     email,
     nome,
     departamento: dept,
     ativo,
+    mustChangePassword,
+    passwordChangedAt: typeof raw.passwordChangedAt === 'string' ? raw.passwordChangedAt : undefined,
     dbKey,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
   };
@@ -919,18 +926,48 @@ export const saveUserDepartmentProfileToDb = async (
     nome: string;
     departamento: UserDepartment;
     ativo: boolean;
+    mustChangePassword?: boolean;
+    passwordChangedAt?: string;
   }
 ): Promise<void> => {
   const safeKey = sanitizeRtdbKey(keyOrUid);
-  await set(
+  const payload: Record<string, unknown> = {
+    uid: (profile.uid || keyOrUid).trim(),
+    email: profile.email.trim().toLowerCase(),
+    nome: profile.nome.trim(),
+    departamento: profile.departamento,
+    ativo: Boolean(profile.ativo),
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (profile.mustChangePassword !== undefined) {
+    payload.mustChangePassword = Boolean(profile.mustChangePassword);
+  }
+  if (profile.passwordChangedAt !== undefined) {
+    payload.passwordChangedAt = profile.passwordChangedAt;
+  }
+
+  await update(ref(rtdb, `${RTDB_PATHS.usuarios}/${safeKey}`), stripUndefinedForRtdb(payload));
+};
+
+/**
+ * Marca que o usuário concluiu a troca obrigatória de senha no primeiro acesso.
+ */
+export const markUserPasswordChangedInDb = async (
+  keyOrUid: string,
+  uid: string
+): Promise<void> => {
+  const safeKey = sanitizeRtdbKey(keyOrUid);
+  const now = new Date().toISOString();
+  await update(
     ref(rtdb, `${RTDB_PATHS.usuarios}/${safeKey}`),
     stripUndefinedForRtdb({
-      uid: (profile.uid || keyOrUid).trim(),
-      email: profile.email.trim().toLowerCase(),
-      nome: profile.nome.trim(),
-      departamento: profile.departamento,
-      ativo: Boolean(profile.ativo),
-      updatedAt: new Date().toISOString(),
+      uid: uid.trim(),
+      mustChangePassword: false,
+      trocarSenhaPrimeiroAcesso: false,
+      primeiroAcesso: false,
+      passwordChangedAt: now,
+      updatedAt: now,
     })
   );
 };

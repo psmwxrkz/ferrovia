@@ -99,12 +99,6 @@ const shiftIsoDays = (baseIso: string, deltaDays: number): string => {
   return `${yy}-${mm}-${dd}`;
 };
 
-const formatKgToTon = (kg: number): string =>
-  (kg / 1000).toLocaleString('pt-BR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-
 const formatDateIsoToBR = (iso: string): string => {
   if (!iso || !iso.includes('-')) return iso || '-';
   const [y, m, d] = iso.split('-');
@@ -919,7 +913,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                     <strong className="font-mono text-emerald-900">
                       {selectedFinalizedTrains.length}
                     </strong>{' '}
-                    comparativo(s) selecionado(s) para exportação consolidada.
+                    comparativo(s) selecionado(s) para exportação.
                   </span>
                 ) : (
                   <span>
@@ -1001,10 +995,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                         <th className="py-2.5 px-3">Ferrovia / Produto</th>
                         <th className="py-2.5 px-3">Cliente(s)</th>
                         <th className="py-2.5 px-3 text-center">Vagões</th>
-                        <th className="py-2.5 px-3 text-right">Bruto Origem (t)</th>
-                        <th className="py-2.5 px-3 text-right">Bruto Term. (t)</th>
-                        <th className="py-2.5 px-3 text-right">Líquido (t)</th>
-                        <th className="py-2.5 px-3 text-right">Variação</th>
                         <th className="py-2.5 px-3 text-right">Exportação</th>
                       </tr>
                     </thead>
@@ -1091,37 +1081,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
 
                             <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800">
                               {summary.totalWagons}
-                            </td>
-
-                            <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                              {formatKgToTon(summary.totalBrutoOrigemKg)}
-                            </td>
-
-                            <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                              {formatKgToTon(summary.totalBrutoTerminalKg)}
-                            </td>
-
-                            <td className="py-2.5 px-3 text-right font-mono font-black text-[#08213D]">
-                              {formatKgToTon(summary.totalLiquidoTerminalKg)}
-                            </td>
-
-                            <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
-                              <div
-                                className={`font-black ${
-                                  summary.totalDiffBrutoKg < -500
-                                    ? 'text-red-600'
-                                    : summary.totalDiffBrutoKg > 500
-                                    ? 'text-blue-700'
-                                    : 'text-emerald-700'
-                                }`}
-                              >
-                                {summary.totalDiffBrutoKg > 0 ? '+' : ''}
-                                {summary.totalDiffBrutoKg.toLocaleString('pt-BR')} kg
-                              </div>
-                              <div className="text-[10px] text-slate-500">
-                                {summary.totalDiffPercent > 0 ? '+' : ''}
-                                {summary.totalDiffPercent.toFixed(2)}%
-                              </div>
                             </td>
 
                             <td className="py-2.5 px-3">
@@ -1228,7 +1187,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                   <span>
                     Consolidado incluirá os{' '}
                     <strong className="font-mono text-sky-950">{filteredCycles.length}</strong>{' '}
-                    ciclo(s) filtrado(s) com aceites por turno e horários sincronizados com o comparativo.
+                    ciclo(s) filtrado(s) com aceites por turno.
                   </span>
                 )}
               </div>
@@ -1308,8 +1267,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                         </th>
                         <th className="py-2.5 px-3">Ciclo Operacional</th>
                         <th className="py-2.5 px-3">Status / Turnos</th>
-                        <th className="py-2.5 px-3 text-center">TEG (Lotes / Vagões)</th>
-                        <th className="py-2.5 px-3 text-center">TEAG (Lotes / Vagões)</th>
                         <th className="py-2.5 px-3 text-center">Total Aceites</th>
                         <th className="py-2.5 px-3 text-right">Ações</th>
                       </tr>
@@ -1364,7 +1321,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                                         : 'bg-amber-50 text-amber-800 border-amber-300'
                                     }`}
                                   >
-                                    {cycle.isCompleted ? 'Fechado (01x07)' : 'Em Andamento'}
+                                    {cycle.isCompleted ? 'Finalizado' : 'Em Andamento'}
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-1 mt-1.5 flex-wrap">
@@ -1384,26 +1341,6 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                                     );
                                   })}
                                 </div>
-                              </td>
-
-                              <td className="py-3 px-3 text-center font-mono">
-                                <span className="font-black text-[#E65100]">
-                                  {cycle.tegLotsCount}
-                                </span>
-                                <span className="text-slate-400 mx-1">/</span>
-                                <span className="font-bold text-slate-700">
-                                  {cycle.tegWagons} vag.
-                                </span>
-                              </td>
-
-                              <td className="py-3 px-3 text-center font-mono">
-                                <span className="font-black text-[#0284C7]">
-                                  {cycle.teagLotsCount}
-                                </span>
-                                <span className="text-slate-400 mx-1">/</span>
-                                <span className="font-bold text-slate-700">
-                                  {cycle.teagWagons} vag.
-                                </span>
                               </td>
 
                               <td className="py-3 px-3 text-center font-mono">
@@ -1460,7 +1397,7 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
 
                             {isExpanded && (
                               <tr className="bg-slate-50/90">
-                                <td colSpan={7} className="p-3 border-t border-slate-200">
+                                <td colSpan={5} className="p-3 border-t border-slate-200">
                                   <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
                                     <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
                                       <span className="text-[11px] font-mono font-black text-slate-700 uppercase flex items-center gap-1.5">

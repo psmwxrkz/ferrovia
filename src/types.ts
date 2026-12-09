@@ -205,6 +205,8 @@ export interface AppUserProfile {
   nome: string;
   departamento: UserDepartment;
   ativo: boolean;
+  mustChangePassword?: boolean;
+  passwordChangedAt?: string;
   dbKey?: string;
   updatedAt?: string;
 }

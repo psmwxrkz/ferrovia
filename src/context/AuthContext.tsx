@@ -1,15 +1,19 @@
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import {
   User,
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut,
+  updatePassword,
 } from 'firebase/auth';
 import { auth } from '../firebase';
 import { AppUserProfile, UserDepartment } from '../types';
 import {
   subscribeToUserDepartmentProfile,
   saveUserDepartmentProfileToDb,
+  markUserPasswordChangedInDb,
 } from '../utils/firebaseDatabase';
 import { logUserAction, setAuditActor } from '../utils/auditLogger';
 
@@ -18,6 +22,7 @@ export type AuthStatus =
   | 'unauthenticated'
   | 'unauthorized_department'
   | 'inactive_user'
+  | 'must_change_password'
   | 'authenticated';
 
 interface AuthContextType {
@@ -29,6 +34,10 @@ interface AuthContextType {
   authStatus: AuthStatus;
   authError: string | null;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  completeFirstLoginPasswordChange: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
   recheckDepartment: () => void;
 }
@@ -51,6 +60,24 @@ const translateFirebaseAuthError = (code?: string): string => {
       return 'Erro de conexão com o servidor de autenticação. Verifique sua internet.';
     default:
       return 'Não foi possível autenticar. Verifique suas credenciais e tente novamente.';
+  }
+};
+
+const translatePasswordChangeError = (code?: string): string => {
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+      return 'A senha atual informada está incorreta.';
+    case 'auth/weak-password':
+      return 'A nova senha é muito fraca. Utilize pelo menos 6 caracteres.';
+    case 'auth/requires-recent-login':
+      return 'Sua sessão expirou. Clique em "Sair" e entre novamente para alterar a senha.';
+    case 'auth/too-many-requests':
+      return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.';
+    case 'auth/network-request-failed':
+      return 'Erro de conexão com o Firebase. Verifique sua internet e tente novamente.';
+    default:
+      return 'Não foi possível atualizar a senha. Tente novamente.';
   }
 };
 
@@ -96,7 +123,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   // Valida o departamento do usuário autenticado em tempo real no Realtime Database.
-  // Se o usuário ainda não possuir departamento cadastrado, registra e aplica 'assistente' por padrão.
+  // Se for um novo usuário (sem perfil prévio no RTDB), cria o perfil padrão 'assistente'
+  // já marcado com troca obrigatória de senha no primeiro acesso.
   useEffect(() => {
     if (!firebaseUser) return;
 
@@ -144,6 +172,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             nome: defaultName,
             departamento: 'assistente',
             ativo: true,
+            mustChangePassword: true,
             dbKey: firebaseUser.uid,
           };
 
@@ -155,12 +184,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               nome: defaultName,
               departamento: 'assistente',
               ativo: true,
+              mustChangePassword: true,
             }).catch((err) => {
               console.warn('Não foi possível gravar o perfil padrão assistente no RTDB:', err);
             });
           }
 
-          applyAuthenticatedProfile(defaultAssistantProfile);
+          setUserProfile(defaultAssistantProfile);
+          setAuditActor(null);
+          setAuthStatus('must_change_password');
           return;
         }
 
@@ -177,6 +209,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email: profile.email || firebaseUser.email || '',
         };
 
+        if (resolvedProfile.mustChangePassword) {
+          setUserProfile(resolvedProfile);
+          setAuditActor(null);
+          setAuthStatus('must_change_password');
+          return;
+        }
+
         applyAuthenticatedProfile(resolvedProfile);
       },
       () => {
@@ -188,6 +227,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           nome: formatDefaultNameFromEmail(firebaseUser.email, firebaseUser.displayName),
           departamento: 'assistente',
           ativo: true,
+          mustChangePassword: false,
           dbKey: firebaseUser.uid,
         };
         setUserProfile(fallbackProfile);
@@ -223,6 +263,84 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { ok: false, error: msg };
     }
   }, []);
+
+  const completeFirstLoginPasswordChange = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      const activeUser = auth.currentUser || firebaseUser;
+      const userEmail = (activeUser?.email || latestProfileRef.current?.email || '').trim();
+
+      if (!activeUser || !userEmail) {
+        return {
+          ok: false,
+          error: 'Sessão não encontrada. Faça login novamente para alterar sua senha.',
+        };
+      }
+
+      if (!currentPassword) {
+        return { ok: false, error: 'Informe a senha atual (temporária).' };
+      }
+
+      if (!newPassword || newPassword.length < 6) {
+        return { ok: false, error: 'A nova senha deve ter pelo menos 6 caracteres.' };
+      }
+
+      if (newPassword === currentPassword) {
+        return { ok: false, error: 'A nova senha deve ser diferente da senha atual.' };
+      }
+
+      try {
+        const credential = EmailAuthProvider.credential(userEmail, currentPassword);
+        await reauthenticateWithCredential(activeUser, credential);
+        await updatePassword(activeUser, newPassword);
+
+        const currentProfile = latestProfileRef.current;
+        const targetKey = currentProfile?.dbKey || activeUser.uid;
+        await markUserPasswordChangedInDb(targetKey, activeUser.uid);
+
+        const updatedProfile: AppUserProfile = {
+          uid: activeUser.uid,
+          email: currentProfile?.email || userEmail,
+          nome:
+            currentProfile?.nome ||
+            formatDefaultNameFromEmail(userEmail, activeUser.displayName),
+          departamento: currentProfile?.departamento || 'assistente',
+          ativo: true,
+          mustChangePassword: false,
+          passwordChangedAt: new Date().toISOString(),
+          dbKey: targetKey,
+        };
+
+        setUserProfile(updatedProfile);
+        setAuditActor({
+          uid: updatedProfile.uid,
+          email: updatedProfile.email,
+          nome: updatedProfile.nome,
+          departamento: updatedProfile.departamento,
+        });
+
+        logUserAction(
+          'AUTENTICACAO',
+          'TROCA_SENHA_PRIMEIRO_ACESSO',
+          `Senha atualizada no primeiro acesso — ${updatedProfile.email}`,
+          updatedProfile.email,
+          {
+            uid: updatedProfile.uid,
+            email: updatedProfile.email,
+            nome: updatedProfile.nome,
+            departamento: updatedProfile.departamento,
+          }
+        );
+
+        hasLoggedSessionLoginRef.current = activeUser.uid;
+        setAuthStatus('authenticated');
+        return { ok: true };
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code;
+        return { ok: false, error: translatePasswordChangeError(code) };
+      }
+    },
+    [firebaseUser]
+  );
 
   const logout = useCallback(async () => {
     const current = latestProfileRef.current;
@@ -263,6 +381,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authStatus,
         authError,
         login,
+        completeFirstLoginPasswordChange,
         logout,
         recheckDepartment,
       }}

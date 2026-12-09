@@ -13,6 +13,7 @@ import {
   Plus,
   Trash2,
   Loader2,
+  KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AppUserProfile, UserDepartment } from '../types';
@@ -40,6 +41,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
   const [formNome, setFormNome] = useState('');
   const [formEmail, setFormEmail] = useState('');
   const [formDept, setFormDept] = useState<UserDepartment>('assistente');
+  const [formMustChangePassword, setFormMustChangePassword] = useState(true);
   const [savingUser, setSavingUser] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -86,17 +88,21 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
         nome: cleanNome,
         departamento: formDept,
         ativo: true,
+        mustChangePassword: formMustChangePassword,
       });
       logUserAction(
         'USUARIOS',
         'VINCULAR_DEPARTAMENTO',
-        `Departamento ${formDept.toUpperCase()} atribuído para ${cleanNome} (${cleanEmail})`,
+        `Departamento ${formDept.toUpperCase()} atribuído para ${cleanNome} (${cleanEmail})${
+          formMustChangePassword ? ' — troca de senha obrigatória no 1º acesso' : ''
+        }`,
         cleanEmail
       );
       setFormUid('');
       setFormNome('');
       setFormEmail('');
       setFormDept('assistente');
+      setFormMustChangePassword(true);
       setFeedbackMsg({ type: 'ok', text: `Departamento de ${cleanNome} salvo com sucesso.` });
     } catch {
       setFeedbackMsg({ type: 'err', text: 'Erro ao salvar departamento no Realtime Database.' });
@@ -128,6 +134,41 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
       );
     } catch {
       setFeedbackMsg({ type: 'err', text: 'Não foi possível atualizar o departamento.' });
+    }
+  };
+
+  const handleToggleMustChangePassword = async (target: AppUserProfile) => {
+    if (!isSupervisor) return;
+    if (target.uid === userProfile.uid) {
+      setFeedbackMsg({ type: 'err', text: 'Não é possível exigir troca de senha para a própria conta em uso.' });
+      return;
+    }
+    const nextFlag = !target.mustChangePassword;
+    try {
+      await saveUserDepartmentProfileToDb(target.dbKey || target.uid, {
+        uid: target.uid,
+        email: target.email,
+        nome: target.nome,
+        departamento: target.departamento,
+        ativo: target.ativo,
+        mustChangePassword: nextFlag,
+      });
+      logUserAction(
+        'USUARIOS',
+        nextFlag ? 'EXIGIR_TROCA_SENHA' : 'LIBERAR_TROCA_SENHA',
+        nextFlag
+          ? `Troca obrigatória de senha ativada no próximo login para ${target.nome} (${target.email})`
+          : `Troca obrigatória de senha removida para ${target.nome} (${target.email})`,
+        target.email
+      );
+      setFeedbackMsg({
+        type: 'ok',
+        text: nextFlag
+          ? `${target.nome} deverá trocar a senha no próximo login.`
+          : `Troca obrigatória de senha removida para ${target.nome}.`,
+      });
+    } catch {
+      setFeedbackMsg({ type: 'err', text: 'Não foi possível atualizar a regra de senha do usuário.' });
     }
   };
 
@@ -383,7 +424,16 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                     </select>
                   </div>
                 </div>
-                <div className="flex justify-end">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={formMustChangePassword}
+                      onChange={(e) => setFormMustChangePassword(e.target.checked)}
+                      className="w-3.5 h-3.5 accent-[#009698] rounded cursor-pointer"
+                    />
+                    <span className="font-medium">Exigir troca de senha no 1º acesso</span>
+                  </label>
                   <button
                     type="submit"
                     disabled={savingUser}
@@ -418,6 +468,12 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                               {u.nome} {isSelf && <span className="text-[10px] text-[#009698]">(você)</span>}
                             </div>
                             <div className="text-[11px] font-mono text-slate-500">{u.email}</div>
+                            {u.mustChangePassword && (
+                              <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-mono font-bold">
+                                <KeyRound className="w-2.5 h-2.5" />
+                                Troca de senha pendente
+                              </span>
+                            )}
                           </td>
                           <td className="py-2 px-3">
                             <span
@@ -432,6 +488,23 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                           </td>
                           <td className="py-2 px-3 text-right">
                             <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isSelf}
+                                onClick={() => void handleToggleMustChangePassword(u)}
+                                className={`p-1 border rounded cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                                  u.mustChangePassword
+                                    ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-700'
+                                    : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-600'
+                                }`}
+                                title={
+                                  u.mustChangePassword
+                                    ? 'Remover troca obrigatória de senha'
+                                    : 'Exigir troca de senha no próximo login'
+                                }
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
+                              </button>
                               <button
                                 type="button"
                                 disabled={isSelf}
