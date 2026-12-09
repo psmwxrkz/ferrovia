@@ -1057,7 +1057,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
 
                   <div className="p-3 flex-1 space-y-3 bg-purple-50/20">
                     {emDescargaTeg.length === 0 ? (
-                      <div className="p-6 text-center text-slate-400 space-y-1 bg-white/80 rounded border border-dashed border-purple-200">
+                      <div className="p-6 h-full flex flex-col items-center justify-center text-center text-slate-400 space-y-1">
                         <Train className="w-8 h-8 text-purple-300 mx-auto" />
                         <p className="text-xs font-bold text-slate-600">Nenhum trem em descarga no momento no TEG</p>
                         <p className="text-[10px]">Aguardando manobra/encoste de próxima composição.</p>
@@ -1084,7 +1084,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
 
                   <div className="p-3 flex-1 space-y-3 bg-purple-50/20">
                     {emDescargaTeag.length === 0 ? (
-                      <div className="p-6 text-center text-slate-400 space-y-1 bg-white/80 rounded border border-dashed border-purple-200">
+                      <div className="p-6 h-full flex flex-col items-center justify-center text-center text-slate-400 space-y-1">
                         <Train className="w-8 h-8 text-purple-300 mx-auto" />
                         <p className="text-xs font-bold text-slate-600">Nenhum trem em descarga no momento no TEAG</p>
                         <p className="text-[10px]">Aguardando manobra/encoste de próxima composição.</p>
