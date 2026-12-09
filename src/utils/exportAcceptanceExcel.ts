@@ -47,6 +47,7 @@ export const deduplicateCycleAcceptanceLots = (
 
   if (trains && trains.length > 0) {
     trains.forEach((t) => {
+      if (t.archivedFromDeletedReport) return;
       const code = (t.trainCode || '').trim().toUpperCase();
       if (!code) return;
       const unit = (t.terminalUnit || (t.terminalId === 'term-teag' ? 'TEAG' : 'TEG')).toUpperCase();

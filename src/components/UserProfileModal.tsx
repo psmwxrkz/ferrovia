@@ -14,6 +14,7 @@ import {
   Trash2,
   Loader2,
   KeyRound,
+  Mail,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AppUserProfile, UserDepartment } from '../types';
@@ -30,10 +31,19 @@ interface UserProfileModalProps {
 }
 
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) => {
-  const { userProfile, isSupervisor, logout } = useAuth();
+  const { userProfile, isSupervisor, sendSelfPasswordResetEmail, logout } = useAuth();
 
   const [copiedUid, setCopiedUid] = useState(false);
   const [activeTab, setActiveTab] = useState<'perfil' | 'departamentos'>('perfil');
+
+  // Alteração da própria senha com confirmação por e-mail
+  const [showPasswordResetPanel, setShowPasswordResetPanel] = useState(false);
+  const [sendingResetEmail, setSendingResetEmail] = useState(false);
+  const [resetEmailCooldown, setResetEmailCooldown] = useState(0);
+  const [passwordResetFeedback, setPasswordResetFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
 
   // Gestão de departamentos (apenas para Supervisor)
   const [dbUsers, setDbUsers] = useState<AppUserProfile[]>([]);
@@ -46,12 +56,25 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
-    if (!isOpen || !isSupervisor) return;
+    if (!isOpen) {
+      setShowPasswordResetPanel(false);
+      setPasswordResetFeedback(null);
+      return;
+    }
+    if (!isSupervisor) return;
     const unsub = subscribeToAllUserProfiles((users) => {
       setDbUsers(users);
     });
     return () => unsub();
   }, [isOpen, isSupervisor]);
+
+  useEffect(() => {
+    if (resetEmailCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResetEmailCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resetEmailCooldown]);
 
   if (!isOpen || !userProfile) return null;
 
@@ -62,6 +85,29 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
       setTimeout(() => setCopiedUid(false), 2000);
     } catch {
       // ignore
+    }
+  };
+
+  const handleRequestPasswordResetEmail = async () => {
+    if (sendingResetEmail || resetEmailCooldown > 0) return;
+    setPasswordResetFeedback(null);
+    setSendingResetEmail(true);
+    try {
+      const result = await sendSelfPasswordResetEmail();
+      if (result.ok) {
+        setResetEmailCooldown(60);
+        setPasswordResetFeedback({
+          type: 'ok',
+          text: `Link de confirmação enviado para ${result.email || userProfile.email}. Acesse sua caixa de entrada (ou spam) e siga o link para definir sua nova senha.`,
+        });
+      } else {
+        setPasswordResetFeedback({
+          type: 'err',
+          text: result.error || 'Não foi possível enviar o e-mail de confirmação.',
+        });
+      }
+    } finally {
+      setSendingResetEmail(false);
     }
   };
 
@@ -308,6 +354,104 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* Segurança e Alteração de Senha com Confirmação por E-mail */}
+              <div className="border border-slate-200 rounded-xl p-4 space-y-3 bg-white">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-cyan-50 border border-cyan-200 flex items-center justify-center shrink-0">
+                      <KeyRound className="w-3.5 h-3.5 text-[#009698]" />
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-mono font-black uppercase text-slate-700">
+                        Segurança da Conta
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Altere sua senha com link de confirmação enviado ao seu e-mail
+                      </p>
+                    </div>
+                  </div>
+                  {!showPasswordResetPanel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPasswordResetFeedback(null);
+                        setShowPasswordResetPanel(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#08213D] hover:bg-[#0c3159] text-white rounded-lg text-[11px] font-mono font-bold uppercase transition-colors cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-cyan-300" />
+                      <span>Alterar Senha</span>
+                    </button>
+                  )}
+                </div>
+
+                {showPasswordResetPanel && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+                    <div className="text-xs text-slate-700 leading-relaxed">
+                      Para sua segurança, enviaremos um e-mail com um link de confirmação de uso único para:
+                      <div className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded font-mono text-[11px] font-bold text-[#08213D]">
+                        <Mail className="w-3.5 h-3.5 text-[#009698]" />
+                        <span>{userProfile.email}</span>
+                      </div>
+                    </div>
+
+                    {passwordResetFeedback && (
+                      <div
+                        className={`p-2.5 rounded-lg text-xs font-medium border flex items-start gap-2 ${
+                          passwordResetFeedback.type === 'ok'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-red-50 border-red-200 text-red-800'
+                        }`}
+                      >
+                        {passwordResetFeedback.type === 'ok' ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                        )}
+                        <span>{passwordResetFeedback.text}</span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowPasswordResetPanel(false);
+                          setPasswordResetFeedback(null);
+                        }}
+                        disabled={sendingResetEmail}
+                        className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-lg text-[11px] font-mono font-bold uppercase transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRequestPasswordResetEmail()}
+                        disabled={sendingResetEmail || resetEmailCooldown > 0}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#009698] hover:bg-[#007c7e] disabled:bg-slate-400 text-white rounded-lg text-[11px] font-mono font-bold uppercase transition-colors cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {sendingResetEmail ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Enviando...</span>
+                          </>
+                        ) : resetEmailCooldown > 0 ? (
+                          <>
+                            <Mail className="w-3.5 h-3.5" />
+                            <span>Reenviar em {resetEmailCooldown}s</span>
+                          </>
+                        ) : (
+                          <>
+                            <Mail className="w-3.5 h-3.5" />
+                            <span>Enviar Confirmação por E-mail</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Permissões do Departamento */}

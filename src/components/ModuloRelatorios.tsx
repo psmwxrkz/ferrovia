@@ -1043,6 +1043,18 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                                   {train.trainCode}
                                 </span>
                               </div>
+                              {train.archivedFromDeletedReport && (
+                                <span
+                                  className="inline-flex items-center mt-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[9px] font-mono font-bold uppercase"
+                                  title={
+                                    train.archivedFromReportNumber
+                                      ? `Comparativo preservado após exclusão do relatório ${train.archivedFromReportNumber}`
+                                      : 'Comparativo preservado após exclusão do relatório de turno'
+                                  }
+                                >
+                                  Relatório Excluído
+                                </span>
+                              )}
                             </td>
 
                             <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700 whitespace-nowrap">
@@ -1080,7 +1092,14 @@ export const ModuloRelatorios: React.FC<ModuloRelatoriosProps> = ({
                             </td>
 
                             <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800">
-                              {summary.totalWagons}
+                              {train.archivedFromDeletedReport &&
+                              summary.dischargedWagons < summary.totalWagons ? (
+                                <span title={`${summary.dischargedWagons} vagões com saída de ${summary.totalWagons}`}>
+                                  {summary.dischargedWagons}/{summary.totalWagons}
+                                </span>
+                              ) : (
+                                summary.totalWagons
+                              )}
                             </td>
 
                             <td className="py-2.5 px-3">

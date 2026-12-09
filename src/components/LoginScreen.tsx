@@ -134,24 +134,13 @@ export const LoginScreen: React.FC = () => {
               </div>
               <div>
                 <h1 className="text-sm font-black font-mono text-[#08213D] uppercase tracking-tight">
-                  Primeiro Acesso — Alterar Senha
+                  Alterar Senha
                 </h1>
                 <p className="text-xs text-slate-700 mt-0.5 leading-relaxed">
-                  Por segurança, defina sua senha pessoal antes de acessar o sistema.
+                  Defina sua senha pessoal antes de acessar o sistema.
                 </p>
               </div>
             </div>
-
-            {activeEmail && (
-              <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
-                <span className="font-mono font-bold text-slate-500 uppercase text-[10px]">
-                  Conta:
-                </span>
-                <span className="font-mono font-bold text-slate-800 truncate">
-                  {activeName ? `${activeName} (${activeEmail})` : activeEmail}
-                </span>
-              </div>
-            )}
 
             {passwordChangeError && (
               <div className="flex items-start gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
@@ -165,7 +154,7 @@ export const LoginScreen: React.FC = () => {
                 htmlFor="first-access-current-password"
                 className="block text-[11px] font-mono font-bold uppercase text-slate-600"
               >
-                Senha Atual (Inicial)
+                Senha Atual
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -176,7 +165,7 @@ export const LoginScreen: React.FC = () => {
                   autoComplete="current-password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="Digite a senha inicial fornecida"
+                  placeholder="Digite a sua senha atual"
                   className="w-full h-10 pl-9 pr-10 bg-slate-50 focus:bg-white border border-slate-300 focus:border-[#009698] rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors"
                 />
                 <button

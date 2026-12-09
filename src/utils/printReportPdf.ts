@@ -120,11 +120,6 @@ function renderSingleReportHtml(
       <div class="border border-slate-300 rounded-lg bg-slate-50/50 p-2.5 space-y-2">
         <div class="bg-slate-800 text-white px-3 py-1.5 font-mono text-xs sm:text-sm font-black uppercase rounded flex items-center justify-between leading-normal">
           <span>POSIÇÃO DE VAGÕES</span>
-          ${
-            wagonPosTotals.total > 0
-              ? `<span class="text-[10px] sm:text-xs font-mono font-bold text-cyan-200">TOTAL: ${wagonPosTotals.total} VAGÕES</span>`
-              : ''
-          }
         </div>
         <table style="width:100%; text-align:center;" class="wagon-pos-table w-full text-center border-collapse text-[11px] sm:text-xs font-mono border border-slate-300 bg-white">
           <thead>

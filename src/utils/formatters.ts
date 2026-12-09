@@ -29,6 +29,82 @@ export const normalizeTimeHHMM = (val: string): string => {
   return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
 };
 
+export const isNoDockingTimeValue = (val?: string | null): boolean => {
+  if (!val) return false;
+  const clean = String(val)
+    .trim()
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return (
+    clean === 'S/H' ||
+    clean === 'SH' ||
+    clean === 'SEM' ||
+    clean === 'SEM HORARIO' ||
+    clean === 'SEM HORA'
+  );
+};
+
+export const formatDockingTimeInput = (val: string): string => {
+  if (!val) return '';
+  const rawUpper = String(val).toUpperCase();
+  const trimmedUpper = rawUpper.trim();
+
+  // Se o usuário já estava em S/H (ou letras) e digitou um número, volta imediatamente para modo HH:MM
+  if (/[A-Z/]/.test(trimmedUpper) && /\d/.test(trimmedUpper)) {
+    return formatTimeHHMM(trimmedUpper);
+  }
+
+  const noAccent = trimmedUpper.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  // Converte automaticamente "SEM", "S/H", "SH" ou "SEM HORARIO" para "S/H"
+  if (
+    noAccent.startsWith('SEM') ||
+    noAccent === 'S/H' ||
+    noAccent === 'SH' ||
+    noAccent.startsWith('S/H')
+  ) {
+    return 'S/H';
+  }
+
+  // Permite a digitação intermediária de "S", "SE" ou "S/" (inclusive ao apagar com Backspace)
+  if (noAccent === 'S' || noAccent === 'SE' || noAccent === 'S/') {
+    return noAccent;
+  }
+
+  // Caso padrão: horário HH:MM
+  return formatTimeHHMM(val);
+};
+
+export const normalizeDockingTimeInput = (val: string): string => {
+  if (!val) return '';
+  const noAccent = String(val)
+    .trim()
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (
+    noAccent === 'S' ||
+    noAccent === 'SE' ||
+    noAccent === 'S/' ||
+    noAccent === 'SH' ||
+    noAccent === 'S/H' ||
+    noAccent.startsWith('SEM')
+  ) {
+    return 'S/H';
+  }
+
+  return normalizeTimeHHMM(val);
+};
+
+export const formatDockingTimeDisplay = (val?: string | null): string => {
+  if (!val || !val.trim()) return '--:--';
+  if (isNoDockingTimeValue(val)) return 'Sem Horário';
+  return val.trim();
+};
+
+
 export const formatDateBR = (val: string): string => {
   if (!val) return '';
   const clean = String(val).trim();

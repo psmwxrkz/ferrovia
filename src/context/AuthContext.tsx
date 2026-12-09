@@ -4,6 +4,7 @@ import {
   EmailAuthProvider,
   onAuthStateChanged,
   reauthenticateWithCredential,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   updatePassword,
@@ -38,6 +39,7 @@ interface AuthContextType {
     currentPassword: string,
     newPassword: string
   ) => Promise<{ ok: boolean; error?: string }>;
+  sendSelfPasswordResetEmail: () => Promise<{ ok: boolean; email?: string; error?: string }>;
   logout: () => Promise<void>;
   recheckDepartment: () => void;
 }
@@ -78,6 +80,21 @@ const translatePasswordChangeError = (code?: string): string => {
       return 'Erro de conexão com o Firebase. Verifique sua internet e tente novamente.';
     default:
       return 'Não foi possível atualizar a senha. Tente novamente.';
+  }
+};
+
+const translatePasswordResetEmailError = (code?: string): string => {
+  switch (code) {
+    case 'auth/invalid-email':
+      return 'O e-mail cadastrado nesta conta não é válido.';
+    case 'auth/user-not-found':
+      return 'Conta não encontrada no servidor de autenticação.';
+    case 'auth/too-many-requests':
+      return 'Muitas solicitações seguidas. Aguarde alguns minutos antes de solicitar um novo e-mail.';
+    case 'auth/network-request-failed':
+      return 'Erro de conexão com o Firebase. Verifique sua internet e tente novamente.';
+    default:
+      return 'Não foi possível enviar o e-mail de confirmação. Tente novamente em instantes.';
   }
 };
 
@@ -342,6 +359,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [firebaseUser]
   );
 
+  const sendSelfPasswordResetEmail = useCallback(async () => {
+    const activeUser = auth.currentUser || firebaseUser;
+    const verifiedEmail = (activeUser?.email || '').trim();
+
+    if (!activeUser || !verifiedEmail) {
+      return {
+        ok: false,
+        error: 'Sessão não encontrada. Faça login novamente para alterar sua senha.',
+      };
+    }
+
+    try {
+      auth.languageCode = 'pt';
+      await sendPasswordResetEmail(auth, verifiedEmail);
+
+      const currentProfile = latestProfileRef.current;
+      logUserAction(
+        'AUTENTICACAO',
+        'SOLICITAR_ALTERACAO_SENHA_EMAIL',
+        `Link de confirmação para alteração de senha enviado para ${verifiedEmail}`,
+        verifiedEmail,
+        currentProfile
+          ? {
+              uid: currentProfile.uid,
+              email: currentProfile.email,
+              nome: currentProfile.nome,
+              departamento: currentProfile.departamento,
+            }
+          : undefined
+      );
+
+      return { ok: true, email: verifiedEmail };
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      return { ok: false, error: translatePasswordResetEmailError(code) };
+    }
+  }, [firebaseUser]);
+
   const logout = useCallback(async () => {
     const current = latestProfileRef.current;
     if (current) {
@@ -382,6 +437,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authError,
         login,
         completeFirstLoginPasswordChange,
+        sendSelfPasswordResetEmail,
         logout,
         recheckDepartment,
       }}

@@ -42,7 +42,11 @@ import { buildAcceptanceLotsFromTrain } from '../utils/acceptanceLotsBuilder';
 import { GerenciarClientesModal } from './GerenciarClientesModal';
 import { EnvioEmailRelatorioModal } from './EnvioEmailRelatorioModal';
 import { DeleteConfirmButton } from './DeleteConfirmButton';
-import { formatTimeHHMM, normalizeTimeHHMM, formatDateTimeBR } from '../utils/formatters';
+import {
+  formatDockingTimeInput,
+  normalizeDockingTimeInput,
+  formatDateTimeBR,
+} from '../utils/formatters';
 import { getAccumulatedDataForNewReport, ensureDateBR, getOperationalDayKey } from '../utils/operationalDay';
 import { isTrainComparativoOk } from '../utils/wagonAnalysis';
 import {
@@ -99,7 +103,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
     shiftReports,
     createShiftReport,
     saveShiftReport,
-    trains,
+    trains: allTrains,
     updateTrainForecast,
     deleteTrainForecast,
     showToast,
@@ -107,6 +111,11 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
     setDefaultTerminalProduct,
     clientOptions,
   } = useRailway();
+
+  const trains = useMemo(
+    () => (allTrains || []).filter((t) => !t.archivedFromDeletedReport),
+    [allTrains]
+  );
   const [deletedTrainCodes, setDeletedTrainCodes] = useState<string[]>([]);
   const [aceiteWarningMsg, setAceiteWarningMsg] = useState<string | null>(null);
 
@@ -494,6 +503,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
           combined.push({
             ...item,
             docStatus: resolvedDocStatus,
+            antecipacaoSetAt:
+              resolvedDocStatus === 'ANTECIPAÇÃO'
+                ? item.antecipacaoSetAt || matchedTrain?.antecipacaoSetAt
+                : resolvedDocStatus === 'S/DOC'
+                ? undefined
+                : item.antecipacaoSetAt,
             trainId: item.trainId || matchedTrain?.id,
             originalTrainCode: item.originalTrainCode || item.trainCode,
             dockingTime: syncedDockingTime,
@@ -601,6 +616,10 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
               docArrivalTime: t.shiftDocArrivalTime || t.eta || '',
               trainCode: t.trainCode,
               docStatus: (t.shiftDocStatus as DocStatusShift) || 'ANTECIPAÇÃO',
+              antecipacaoSetAt:
+                ((t.shiftDocStatus as DocStatusShift) || 'ANTECIPAÇÃO') === 'ANTECIPAÇÃO'
+                  ? t.antecipacaoSetAt
+                  : undefined,
               dockingTime: !initialReport ? '' : (t.dockingTime || ''),
               conferenceStatus: t.conferenceStatus || 'REALIZADA',
               typingStatus: t.typingStatus || 'REALIZADA',
@@ -628,6 +647,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
           const compOk = matchedTrain ? isTrainComparativoOk(matchedTrain) : false;
           combined.push({
             ...item,
+            antecipacaoSetAt:
+              item.docStatus === 'ANTECIPAÇÃO'
+                ? item.antecipacaoSetAt || matchedTrain?.antecipacaoSetAt
+                : item.docStatus === 'S/DOC'
+                ? undefined
+                : item.antecipacaoSetAt,
             trainId: item.trainId || matchedTrain?.id,
             originalTrainCode: item.originalTrainCode || item.trainCode,
             dockingTime: !initialReport ? '' : (item.dockingTime || ''),
@@ -1032,6 +1057,15 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
     }
 
     const updatedRow: RailwayShiftTrainItem = { ...row, [field]: value };
+
+    // Registra o momento exato em que o status passa a ser ANTECIPAÇÃO (ex: S/DOC -> ANTECIPAÇÃO vai para o final da lista)
+    if (field === 'docStatus') {
+      if (value === 'ANTECIPAÇÃO' && row.docStatus !== 'ANTECIPAÇÃO') {
+        updatedRow.antecipacaoSetAt = new Date().toISOString();
+      } else if (value === 'S/DOC') {
+        updatedRow.antecipacaoSetAt = undefined;
+      }
+    }
 
     // Se mudar o prefixo, preserva originalTrainCode e atualiza lotes de aceite associados
     if (field === 'trainCode') {
@@ -1588,11 +1622,6 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                 <span>POSIÇÃO DE VAGÕES</span>
               </div>
               <div className="flex items-center gap-1.5">
-                {wagonPositionTotals.total > 0 && (
-                  <span className="text-[10px] font-black bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 px-2 py-0.5 rounded font-mono">
-                    TOTAL: {wagonPositionTotals.total} VAGÕES
-                  </span>
-                )}
                 <button
                   type="button"
                   onClick={() => handleOpenAddWagonClient('TEG')}
@@ -2256,19 +2285,19 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                 disabled={row.docStatus === 'ACEITE'}
                                 onChange={(e) => {
                                   if (row.docStatus === 'ACEITE') return;
-                                  handleUpdateRow(row.id, 'dockingTime', formatTimeHHMM(e.target.value));
+                                  handleUpdateRow(row.id, 'dockingTime', formatDockingTimeInput(e.target.value));
                                 }}
                                 onBlur={(e) => {
                                   if (row.docStatus === 'ACEITE') return;
-                                  handleUpdateRow(row.id, 'dockingTime', normalizeTimeHHMM(e.target.value));
+                                  handleUpdateRow(row.id, 'dockingTime', normalizeDockingTimeInput(e.target.value));
                                 }}
                                 placeholder="HH:MM"
-                                maxLength={5}
-                                inputMode="numeric"
+                                maxLength={12}
+                                inputMode="text"
                                 title={
                                   row.docStatus === 'ACEITE'
                                     ? 'Horário de aceite bloqueado no Relatório de Turno. Para alterar, edite diretamente no Comparativo.'
-                                    : 'Previsão de encoste (HH:MM)'
+                                    : 'Previsão de encoste (HH:MM ou digite S/H)'
                                 }
                                 className={`w-full font-mono text-[11px] px-1.5 py-1 rounded focus:outline-none text-center font-bold ${
                                   row.docStatus === 'ACEITE'
@@ -2654,19 +2683,19 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                 disabled={row.docStatus === 'ACEITE'}
                                 onChange={(e) => {
                                   if (row.docStatus === 'ACEITE') return;
-                                  handleUpdateRow(row.id, 'dockingTime', formatTimeHHMM(e.target.value));
+                                  handleUpdateRow(row.id, 'dockingTime', formatDockingTimeInput(e.target.value));
                                 }}
                                 onBlur={(e) => {
                                   if (row.docStatus === 'ACEITE') return;
-                                  handleUpdateRow(row.id, 'dockingTime', normalizeTimeHHMM(e.target.value));
+                                  handleUpdateRow(row.id, 'dockingTime', normalizeDockingTimeInput(e.target.value));
                                 }}
                                 placeholder="HH:MM"
-                                maxLength={5}
-                                inputMode="numeric"
+                                maxLength={12}
+                                inputMode="text"
                                 title={
                                   row.docStatus === 'ACEITE'
                                     ? 'Horário de aceite bloqueado no Relatório de Turno. Para alterar, edite diretamente no Comparativo.'
-                                    : 'Previsão de encoste (HH:MM)'
+                                    : 'Previsão de encoste (HH:MM ou digite SEM / S/H para Sem Horário)'
                                 }
                                 className={`w-full font-mono text-[11px] px-1.5 py-1 rounded focus:outline-none text-center font-bold ${
                                   row.docStatus === 'ACEITE'

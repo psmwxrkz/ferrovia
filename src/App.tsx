@@ -384,7 +384,7 @@ function AuthGate() {
       <div className="min-h-screen bg-[#06182B] flex flex-col items-center justify-center gap-3 text-white p-4">
         <Loader2 className="w-8 h-8 text-[#00B8BC] animate-spin" />
         <p className="text-xs font-mono uppercase tracking-wider text-slate-300">
-          Validando autenticação e departamento...
+          Validando autenticação...
         </p>
       </div>
     );

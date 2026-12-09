@@ -28,11 +28,13 @@ import { isTrainComparativoOk } from '../utils/wagonAnalysis';
 import { buildAcceptanceLotsFromTrain } from '../utils/acceptanceLotsBuilder';
 import {
   parseBrOrIsoDate,
+  SHIFT_SEQUENCE,
   getActiveOperationalCycleKey,
   getCurrentOperationalDayKey,
   getOperationalCycleRange,
 } from '../utils/operationalDay';
 import { EmblemaGestaoFA } from './EmblemasModulosFA';
+import { formatDockingTimeDisplay, isNoDockingTimeValue } from '../utils/formatters';
 
 interface GestaoFerroviariaProps {
   onOpenTrainSequence: (trainId: string) => void;
@@ -45,7 +47,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
   onOpenComparative,
 }) => {
   const {
-    trains,
+    trains: allTrains,
     activeTerminalId,
     shiftReports,
     operationalCycles,
@@ -55,6 +57,11 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
     showToast,
     defaultTerminalProducts,
   } = useRailway();
+
+  const trains = useMemo(
+    () => (allTrains || []).filter((t) => !t.archivedFromDeletedReport),
+    [allTrains]
+  );
 
   const [animateLevels, setAnimateLevels] = useState(false);
 
@@ -587,6 +594,10 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
       wagonsCount: isCompOk ? train.wagons.length : (reportItem?.wagonsCount || train.wagonsCount),
       terminalUnit: reportItem?.terminalUnit || train.terminalUnit,
       shiftDocStatus: resolvedShiftDocStatus,
+      antecipacaoSetAt:
+        resolvedShiftDocStatus === 'ANTECIPAÇÃO'
+          ? train.antecipacaoSetAt || reportItem?.antecipacaoSetAt
+          : undefined,
       docArrivalTime: reportItem?.docArrivalTime || train.shiftDocArrivalTime,
     };
   };
@@ -659,6 +670,122 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
     } else {
       antecipacao.push(train);
     }
+  });
+
+  // Ordenação da lista "PREVISÕES DE ENCOSTE (ANTECIPAÇÃO)":
+  // 1) Trens definidos como ANTECIPAÇÃO aparecem no topo, do mais antigo (definido primeiro) para o mais recente;
+  //    quando um trem que estava em S/DOC é alterado para ANTECIPAÇÃO, recebe timestamp atual e vai para o final da lista de ANTECIPAÇÃO.
+  // 2) Trens ainda em S/DOC permanecem abaixo dos trens já definidos como ANTECIPAÇÃO, ordenados do mais antigo para o mais recente.
+  const parseEpochMs = (value?: string, treatIsoSpaceAsUtc: boolean = false): number | null => {
+    if (!value || !value.trim()) return null;
+    const clean = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}T/.test(clean)) {
+      const parsed = Date.parse(clean);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    if (treatIsoSpaceAsUtc && /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(:\d{2})?$/.test(clean)) {
+      const isoUtc = clean.replace(/\s+/, 'T') + (clean.length === 16 ? ':00Z' : 'Z');
+      const parsed = Date.parse(isoUtc);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    const d = parseBrOrIsoDate(clean);
+    const ms = d.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  };
+
+  const reportsOldestFirst = [...(shiftReports || [])].sort((a, b) => {
+    const dateA = parseBrOrIsoDate(a.date).getTime();
+    const dateB = parseBrOrIsoDate(b.date).getTime();
+    if (dateA !== dateB) return dateA - dateB;
+    const shiftA = SHIFT_SEQUENCE.indexOf(a.shiftHorario);
+    const shiftB = SHIFT_SEQUENCE.indexOf(b.shiftHorario);
+    if (shiftA !== shiftB) return shiftA - shiftB;
+    const createdA = parseEpochMs(a.createdAt, true) ?? 0;
+    const createdB = parseEpochMs(b.createdAt, true) ?? 0;
+    return createdA - createdB;
+  });
+
+  const getAntecipacaoSortMeta = (train: TrainForecast): { isSdoc: boolean; timestampMs: number } => {
+    const docEval = evaluateDocStatus(train);
+    const isSdoc = docEval.shiftDocStatus === 'S/DOC';
+
+    if (isSdoc) {
+      const sdocTs =
+        parseEpochMs(docEval.docArrivalTime, false) ??
+        parseEpochMs(train.createdAt, true) ??
+        Number.MAX_SAFE_INTEGER;
+      return { isSdoc: true, timestampMs: sdocTs };
+    }
+
+    // 1. Timestamp explícito de quando o trem foi definido como ANTECIPAÇÃO
+    const explicitTs =
+      parseEpochMs(docEval.antecipacaoSetAt, false) ??
+      parseEpochMs(train.antecipacaoSetAt, false) ??
+      parseEpochMs(docEval.reportItem?.antecipacaoSetAt, false);
+    if (explicitTs !== null) {
+      return { isSdoc: false, timestampMs: explicitTs };
+    }
+
+    // 2. Fallback para registros legados sem antecipacaoSetAt: busca no histórico de relatórios
+    const codeUpper = (docEval.trainCode || train.trainCode || '').trim().toUpperCase();
+    for (const rep of reportsOldestFirst) {
+      const match = (rep.railwayItems || []).find((item) => {
+        if (item.docStatus !== 'ANTECIPAÇÃO') return false;
+        if (
+          train.id &&
+          (item.trainId === train.id ||
+            item.id === train.id ||
+            item.id === `item-ant-${train.id}` ||
+            item.id === `item-dis-${train.id}`)
+        ) {
+          return true;
+        }
+        const itemCode = (item.trainCode || '').trim().toUpperCase();
+        if (codeUpper && itemCode === codeUpper) return true;
+        if (codeUpper && item.originalTrainCode && item.originalTrainCode.trim().toUpperCase() === codeUpper) {
+          return true;
+        }
+        return false;
+      });
+
+      if (match) {
+        const matchExplicit = parseEpochMs(match.antecipacaoSetAt, false);
+        if (matchExplicit !== null) {
+          return { isSdoc: false, timestampMs: matchExplicit };
+        }
+        const repTs = parseEpochMs(rep.createdAt || rep.updatedAt || rep.finalizedAt, true);
+        const arrivalOrCreatedTs =
+          parseEpochMs(match.docArrivalTime, false) ?? parseEpochMs(train.createdAt, true);
+        if (repTs !== null && arrivalOrCreatedTs !== null) {
+          return { isSdoc: false, timestampMs: Math.max(repTs, arrivalOrCreatedTs) };
+        }
+        if (arrivalOrCreatedTs !== null) return { isSdoc: false, timestampMs: arrivalOrCreatedTs };
+        if (repTs !== null) return { isSdoc: false, timestampMs: repTs };
+      }
+    }
+
+    const fallbackTs =
+      parseEpochMs(docEval.docArrivalTime, false) ??
+      parseEpochMs(train.createdAt, true) ??
+      Number.MAX_SAFE_INTEGER;
+    return { isSdoc: false, timestampMs: fallbackTs };
+  };
+
+  const sortMetaMap = new Map<string, { isSdoc: boolean; timestampMs: number }>();
+  antecipacao.forEach((train) => {
+    sortMetaMap.set(train.id, getAntecipacaoSortMeta(train));
+  });
+
+  antecipacao.sort((a, b) => {
+    const metaA = sortMetaMap.get(a.id)!;
+    const metaB = sortMetaMap.get(b.id)!;
+    if (metaA.isSdoc !== metaB.isSdoc) {
+      return metaA.isSdoc ? 1 : -1;
+    }
+    if (metaA.timestampMs !== metaB.timestampMs) {
+      return metaA.timestampMs - metaB.timestampMs;
+    }
+    return (a.trainCode || '').localeCompare(b.trainCode || '', 'pt-BR');
   });
 
   // Separate EM DESCARGA by Terminals (TEG vs TEAG)
@@ -754,8 +881,8 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
           const acceptanceTime =
             train.acceptanceTime ||
             acceptanceLot?.acceptanceTime ||
-            reportItem?.dockingTime ||
-            train.dockingTime;
+            (!isNoDockingTimeValue(reportItem?.dockingTime) ? reportItem?.dockingTime : undefined) ||
+            (!isNoDockingTimeValue(train.dockingTime) ? train.dockingTime : undefined);
 
           const acceptanceDate =
             train.acceptanceDate ||
@@ -924,7 +1051,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                       </span>
                     </div>
                     <span className="bg-orange-950/60 text-orange-100 text-[10px] font-mono font-bold px-2 py-0.5 rounded border border-orange-400/40">
-                      {emDescargaTeg.length} {emDescargaTeg.length === 1 ? 'Trem em Operação' : 'Trens'}
+                      {emDescargaTeg.length} {emDescargaTeg.length === 1 ? 'Trem em Descarga' : 'Trens em Descarga'}
                     </span>
                   </div>
 
@@ -951,7 +1078,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                       </span>
                     </div>
                     <span className="bg-sky-950/60 text-sky-100 text-[10px] font-mono font-bold px-2 py-0.5 rounded border border-sky-400/40">
-                      {emDescargaTeag.length} {emDescargaTeag.length === 1 ? 'Trem em Operação' : 'Trens'}
+                      {emDescargaTeag.length} {emDescargaTeag.length === 1 ? 'Trem em Descarga' : 'Trens em Descarga'}
                     </span>
                   </div>
 
@@ -1077,7 +1204,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                             title="Horário puxado do último relatório de turno porque o rascunho atual está com o horário em branco"
                           >
                             <span className="text-slate-800 font-mono font-black text-xs px-2 py-0.5 bg-white border border-slate-300 rounded shadow-2xs">
-                              {docEval.dockingInfo.time}
+                              {formatDockingTimeDisplay(docEval.dockingInfo.time)}
                             </span>
                             <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-tight">
                               (Último Turno)
@@ -1086,7 +1213,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
                         ) : (
                           <div className="flex items-center gap-1.5">
                             <span className="text-teal-950 font-mono font-black text-xs px-2 py-0.5 bg-white border border-teal-300 rounded shadow-2xs">
-                              {docEval.dockingInfo.time}
+                              {formatDockingTimeDisplay(docEval.dockingInfo.time)}
                             </span>
                             <span className="text-[10px] font-extrabold text-teal-700 uppercase tracking-tight">
                               (Atualizado)
@@ -1266,12 +1393,8 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
             {/* Header */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className={`p-2.5 rounded-xl ${aceiteType === 'CACO' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                  {aceiteType === 'CACO' ? (
-                    <Scale className="w-6 h-6 text-amber-700" />
-                  ) : (
-                    <CheckCircle2 className="w-6 h-6 text-emerald-700" />
-                  )}
+                <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-800">
+                  <CheckCircle2 className="w-6 h-6 text-emerald-700" />
                 </div>
                 <div>
                   <h3 className="font-black text-slate-900 text-sm uppercase tracking-wide">

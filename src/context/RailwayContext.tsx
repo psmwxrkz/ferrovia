@@ -12,6 +12,7 @@ import {
   ListStatus,
   TrainStatus,
   TrainAcceptanceLot,
+  RailwayShiftTrainItem,
 } from '../types';
 import {
   INITIAL_TERMINALS,
@@ -30,6 +31,7 @@ import {
 } from '../utils/operationalDay';
 import { isTrainComparativoOk } from '../utils/wagonAnalysis';
 import { buildAcceptanceLotsFromTrain, normalizeAcceptanceProduct } from '../utils/acceptanceLotsBuilder';
+import { hasComparativeOperationalRecords } from '../utils/exportRelatoriosExcel';
 import {
   subscribeToFerroviaDatabase,
   subscribeToCnpjOrigins,
@@ -163,6 +165,10 @@ function reconcileTrainsFromShiftReports(
   const deletedCodes = new Set<string>();
 
   sortedReports.forEach((report) => {
+    if (report.id && report.id.startsWith('demo-rep-d')) {
+      return;
+    }
+
     (report.deletedTrainCodes || []).forEach((code) => {
       const clean = String(code || '').trim().toUpperCase();
       if (clean) deletedCodes.add(clean);
@@ -238,6 +244,7 @@ function reconcileTrainsFromShiftReports(
         shiftReportId: report.id,
         shiftDocArrivalTime: item.docArrivalTime,
         shiftDocStatus: item.docStatus,
+        antecipacaoSetAt: isAntecipacao ? item.antecipacaoSetAt : undefined,
         dockingTime: item.dockingTime || matchingLot?.acceptanceTime || '',
         conferenceStatus: item.conferenceStatus || 'NÃO REALIZADA',
         typingStatus: item.typingStatus || 'NÃO REALIZADA',
@@ -976,11 +983,6 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       'RESTAURAR_DADOS',
       'Dados de demonstração restaurados (previsões TEG/TEAG, trem em descarga TEAG, relatório 19x01 em aberto e ciclos diários finalizados)'
     );
-
-    showToast(
-      'Dados de demonstração restaurados com sucesso! (TEG/TEAG, ciclos diários e comparativos)',
-      'success'
-    );
   };
 
   const clearFictitiousData = () => {
@@ -992,6 +994,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       return true;
     });
+    const removedTrainsCount = removedTrainIds.size;
 
     const removedDemoCycleKeys = new Set<string>();
     let removedReportsCount = 0;
@@ -1043,12 +1046,6 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
     const remainingCycles = Array.from(remainingCyclesSet);
 
-    const removedTrainsCount = removedTrainIds.size;
-    if (removedTrainsCount === 0 && removedReportsCount === 0) {
-      showToast('Nenhum dado fictício encontrado para limpar.', 'info');
-      return;
-    }
-
     setTrains(remainingTrains);
     setShiftReports(remainingReports);
     if (operationalSyncTimerRef.current) {
@@ -1075,11 +1072,6 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       'LIMPAR_FICTICIOS',
       `Removidos ${removedTrainsCount} trens fictícios e ${removedReportsCount} relatórios fictícios do sistema`
     );
-
-    showToast(
-      `Dados fictícios limpos com sucesso! (${removedTrainsCount} trens e ${removedReportsCount} relatórios removidos)`,
-      'success'
-    );
   };
 
   // BALANÇA: Save Shift Report (Create or Edit, Draft or Finalized)
@@ -1097,20 +1089,25 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (reportData.teagTrainProduct) {
       setDefaultTerminalProduct('TEAG', reportData.teagTrainProduct);
     }
-    const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+    const baseNowMs = Date.now();
+    const nowStr = new Date(baseNowMs).toISOString().replace('T', ' ').substring(0, 16);
     const existingIndex = reportData.id
       ? shiftReports.findIndex((r) => r.id === reportData.id)
       : -1;
 
     const isEdit = existingIndex >= 0;
-    const reportId = isEdit ? reportData.id! : `rep-${Date.now()}`;
+    const reportId = isEdit ? reportData.id! : `rep-${baseNowMs}`;
 
     const newTrainsToUpsert: TrainForecast[] = [];
     const activeTrainCodes = new Set<string>();
+    const normalizedRailwayItems: RailwayShiftTrainItem[] = [];
 
     (reportData.railwayItems || []).forEach((item, idx) => {
       const trainCode = item.trainCode ? item.trainCode.trim().toUpperCase() : '';
-      if (!trainCode) return;
+      if (!trainCode) {
+        normalizedRailwayItems.push(item);
+        return;
+      }
 
       activeTrainCodes.add(trainCode);
 
@@ -1118,18 +1115,45 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (item.docStatus === 'ACEITE') docStatusMapped = 'OK_DOCUMENTACAO';
       else if (item.docStatus === 'ANTECIPAÇÃO') docStatusMapped = 'EM_ANALISE';
 
-      // Check if train already exists (by trainId, originalTrainCode, trainCode, or item.id)
+      // Check if train already exists (ignoring comparativos arquivados de relatórios excluídos)
+      const activeTrainsPool = trains.filter((t) => !t.archivedFromDeletedReport);
       const existing =
-        (item.trainId ? trains.find((t) => t.id === item.trainId) : null) ||
+        (item.trainId ? activeTrainsPool.find((t) => t.id === item.trainId) : null) ||
         (item.originalTrainCode
-          ? trains.find((t) => t.trainCode.trim().toUpperCase() === item.originalTrainCode!.trim().toUpperCase())
+          ? activeTrainsPool.find((t) => t.trainCode.trim().toUpperCase() === item.originalTrainCode!.trim().toUpperCase())
           : null) ||
-        trains.find((t) => t.trainCode.trim().toUpperCase() === trainCode) ||
-        trains.find((t) => t.id === item.id || t.id === item.id.replace(/^item-(dis|ant)-/, ''));
+        activeTrainsPool.find((t) => t.trainCode.trim().toUpperCase() === trainCode) ||
+        activeTrainsPool.find((t) => t.id === item.id || t.id === item.id.replace(/^item-(dis|ant)-/, ''));
 
       if (existing) {
         const isAceite = item.docStatus === 'ACEITE';
         const isAntecipacao = item.docStatus === 'ANTECIPAÇÃO';
+        const isSdoc = item.docStatus === 'S/DOC';
+        const wasAlreadyAntecipacao = existing.shiftDocStatus === 'ANTECIPAÇÃO';
+        const getLegacyAntecipacaoIso = (): string | undefined => {
+          if (existing.shiftDocArrivalTime && existing.shiftDocArrivalTime.trim()) {
+            const d = parseBrOrIsoDate(existing.shiftDocArrivalTime.trim());
+            if (Number.isFinite(d.getTime())) return d.toISOString();
+          }
+          if (existing.createdAt && existing.createdAt.trim()) {
+            const clean = existing.createdAt.trim();
+            if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(:\d{2})?$/.test(clean)) {
+              const ms = Date.parse(clean.replace(/\s+/, 'T') + (clean.length === 16 ? ':00Z' : 'Z'));
+              if (Number.isFinite(ms)) return new Date(ms).toISOString();
+            }
+            const d = parseBrOrIsoDate(clean);
+            if (Number.isFinite(d.getTime())) return d.toISOString();
+          }
+          return undefined;
+        };
+        const resolvedAntecipacaoSetAt = isAntecipacao
+          ? wasAlreadyAntecipacao
+            ? existing.antecipacaoSetAt || item.antecipacaoSetAt || getLegacyAntecipacaoIso()
+            : item.antecipacaoSetAt || new Date(baseNowMs + idx).toISOString()
+          : isSdoc
+          ? undefined
+          : existing.antecipacaoSetAt;
+
         const updatedTrainStatus: TrainStatus = isAceite
           ? (existing.trainStatus === 'CONCLUIDO' ? 'CONCLUIDO' : 'EM_DESCARGA')
           : isAntecipacao
@@ -1147,6 +1171,11 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           ? existing.wagons.length
           : (item.wagonsCount && Number(item.wagonsCount) > 0 ? Number(item.wagonsCount) : existing.wagonsCount);
 
+        normalizedRailwayItems.push({
+          ...item,
+          antecipacaoSetAt: resolvedAntecipacaoSetAt,
+        });
+
         newTrainsToUpsert.push({
           ...existing,
           trainCode: trainCode,
@@ -1162,6 +1191,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
             : undefined,
           shiftDocArrivalTime: item.docArrivalTime || existing.shiftDocArrivalTime,
           shiftDocStatus: item.docStatus,
+          antecipacaoSetAt: resolvedAntecipacaoSetAt,
           dockingTime: isAceite
             ? authoritativeAcceptanceTime
             : (item.dockingTime && item.dockingTime.trim() ? item.dockingTime.trim() : existing.dockingTime),
@@ -1176,9 +1206,18 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           commodity: item.commodity || existing.commodity,
         });
       } else {
-        const trainId = `train-rt-${Date.now()}-${idx}`;
+        const trainId = `train-rt-${baseNowMs}-${idx}`;
         const wagonsCount = Number(item.wagonsCount) > 0 ? Number(item.wagonsCount) : 0;
         const isAceite = item.docStatus === 'ACEITE';
+        const isAntecipacao = item.docStatus === 'ANTECIPAÇÃO';
+        const resolvedAntecipacaoSetAt = isAntecipacao
+          ? item.antecipacaoSetAt || new Date(baseNowMs + idx).toISOString()
+          : undefined;
+
+        normalizedRailwayItems.push({
+          ...item,
+          antecipacaoSetAt: resolvedAntecipacaoSetAt,
+        });
 
         newTrainsToUpsert.push({
           id: trainId,
@@ -1199,6 +1238,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           shiftReportId: reportId,
           shiftDocArrivalTime: item.docArrivalTime,
           shiftDocStatus: item.docStatus,
+          antecipacaoSetAt: resolvedAntecipacaoSetAt,
           dockingTime: item.dockingTime,
           conferenceStatus: item.conferenceStatus || 'NÃO REALIZADA',
           typingStatus: item.typingStatus || 'NÃO REALIZADA',
@@ -1207,7 +1247,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           client: (item.client || '').trim(),
           createdAt: nowStr,
           locomotives: [
-            { id: `loc-rt-${Date.now()}-${idx}`, code: 'BB40-9 #9050', model: 'BB40-9', position: 'CABECEIRA' },
+            { id: `loc-rt-${baseNowMs}-${idx}`, code: 'BB40-9 #9050', model: 'BB40-9', position: 'CABECEIRA' },
           ],
           wagons: [],
         });
@@ -1222,6 +1262,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       persistedReport = {
         ...shiftReports[existingIndex],
         ...reportData,
+        railwayItems: normalizedRailwayItems,
         id: reportId,
         isDraft: isDraft,
         isFinalized: !isDraft,
@@ -1232,6 +1273,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } else {
       persistedReport = {
         ...reportData,
+        railwayItems: normalizedRailwayItems,
         id: reportId,
         isDraft: isDraft,
         isFinalized: !isDraft,
@@ -1281,8 +1323,9 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     newTrainsToUpsert.forEach((upserted) => {
       const existingIdx = nextTrains.findIndex(
         (t) =>
-          t.id === upserted.id ||
-          t.trainCode.trim().toUpperCase() === upserted.trainCode.trim().toUpperCase()
+          !t.archivedFromDeletedReport &&
+          (t.id === upserted.id ||
+            t.trainCode.trim().toUpperCase() === upserted.trainCode.trim().toUpperCase())
       );
       if (existingIdx >= 0) {
         nextTrains[existingIdx] = upserted;
@@ -1351,9 +1394,174 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const deleteShiftReport = (reportId: string) => {
-    const target = latestStateRef.current.shiftReports.find((r) => r.id === reportId);
-    const nextReports = latestStateRef.current.shiftReports.filter((r) => r.id !== reportId);
-    const nextTrains = latestStateRef.current.trains.filter((t) => t.shiftReportId !== reportId);
+    const allReports = latestStateRef.current.shiftReports;
+    const allTrains = latestStateRef.current.trains;
+    const target = allReports.find((r) => r.id === reportId);
+    const remainingReports = allReports.filter((r) => r.id !== reportId);
+
+    if (!target) {
+      return;
+    }
+
+    // 1. Identifica todos os trens vinculados ao relatório excluído (cards do Gestão Ferroviária e aceites)
+    const targetTrainIds = new Set<string>();
+    const targetTrainCodes = new Set<string>();
+    const targetAcceptedCodes = new Set<string>();
+
+    const registerCode = (code?: string) => {
+      const clean = String(code || '').trim().toUpperCase();
+      if (clean) targetTrainCodes.add(clean);
+    };
+
+    const registerId = (id?: string) => {
+      const clean = String(id || '').trim();
+      if (!clean) return;
+      targetTrainIds.add(clean);
+      targetTrainIds.add(clean.replace(/^item-(ant|dis)-/, ''));
+    };
+
+    allTrains.forEach((t) => {
+      if (t.archivedFromDeletedReport) return;
+      if (t.shiftReportId === reportId) {
+        registerId(t.id);
+        registerCode(t.trainCode);
+        if (
+          t.trainStatus === 'EM_DESCARGA' ||
+          t.trainStatus === 'CONCLUIDO' ||
+          t.shiftDocStatus === 'ACEITE' ||
+          Boolean(t.acceptanceTime?.trim())
+        ) {
+          const c = (t.trainCode || '').trim().toUpperCase();
+          if (c) targetAcceptedCodes.add(c);
+        }
+      }
+    });
+
+    (target.railwayItems || []).forEach((item) => {
+      registerId(item.trainId);
+      registerId(item.id);
+      registerCode(item.trainCode);
+      registerCode(item.originalTrainCode);
+      if (item.docStatus === 'ACEITE') {
+        const c = (item.trainCode || '').trim().toUpperCase();
+        const orig = (item.originalTrainCode || '').trim().toUpperCase();
+        if (c) targetAcceptedCodes.add(c);
+        if (orig) targetAcceptedCodes.add(orig);
+      }
+    });
+
+    // Lotes de aceite presentes no relatório excluído que não pertencem aos railwayItems de outros relatórios restantes
+    const codesInOtherReportsRailwayItems = new Set<string>();
+    remainingReports.forEach((rep) => {
+      (rep.railwayItems || []).forEach((item) => {
+        const c = (item.trainCode || '').trim().toUpperCase();
+        const orig = (item.originalTrainCode || '').trim().toUpperCase();
+        if (c) codesInOtherReportsRailwayItems.add(c);
+        if (orig) codesInOtherReportsRailwayItems.add(orig);
+      });
+    });
+
+    (target.acceptanceLots || []).forEach((lot) => {
+      const c = (lot.trainCode || '').trim().toUpperCase();
+      if (!c) return;
+      if (targetTrainCodes.has(c) || !codesInOtherReportsRailwayItems.has(c)) {
+        targetTrainCodes.add(c);
+        targetAcceptedCodes.add(c);
+      }
+    });
+
+    const matchesTargetTrain = (t: TrainForecast): boolean => {
+      if (t.archivedFromDeletedReport) return false;
+      if (t.shiftReportId === reportId) return true;
+      if (targetTrainIds.has(t.id)) return true;
+      const codeUpper = (t.trainCode || '').trim().toUpperCase();
+      if (codeUpper && targetTrainCodes.has(codeUpper)) return true;
+      return false;
+    };
+
+    allTrains.forEach((t) => {
+      if (matchesTargetTrain(t)) {
+        registerId(t.id);
+        registerCode(t.trainCode);
+        if (
+          t.trainStatus === 'EM_DESCARGA' ||
+          t.trainStatus === 'CONCLUIDO' ||
+          t.shiftDocStatus === 'ACEITE' ||
+          Boolean(t.acceptanceTime?.trim())
+        ) {
+          const c = (t.trainCode || '').trim().toUpperCase();
+          if (c) targetAcceptedCodes.add(c);
+        }
+      }
+    });
+
+    // 2. Remove os cards da Gestão Ferroviária; preserva no Consolidado de Comparativos
+    //    apenas os trens que já possuem vagões com saída, pesagem, anomalia/quebra ou conclusão.
+    const nowIso = new Date().toISOString();
+    let archivedCount = 0;
+    let removedCount = 0;
+
+    const nextTrains: TrainForecast[] = [];
+    allTrains.forEach((t) => {
+      if (!matchesTargetTrain(t)) {
+        nextTrains.push(t);
+        return;
+      }
+
+      if (hasComparativeOperationalRecords(t)) {
+        archivedCount += 1;
+        nextTrains.push({
+          ...t,
+          archivedFromDeletedReport: true,
+          archivedFromReportAt: nowIso,
+          archivedFromReportNumber: target.reportNumber || reportId,
+        });
+      } else {
+        removedCount += 1;
+      }
+    });
+
+    // 3. Remove aceites e referências dos trens excluídos dos relatórios restantes
+    //    para que sumam de Detalhamento de Aceite, Extrair Aceites do Ciclo e Consolidado de Aceites.
+    const allRemovedCodes = Array.from(targetTrainCodes);
+    const nextReports = remainingReports.map((rep) => {
+      const cleanedLots = (rep.acceptanceLots || []).filter((lot) => {
+        const c = (lot.trainCode || '').trim().toUpperCase();
+        return !c || !targetAcceptedCodes.has(c);
+      });
+
+      const cleanedRailwayItems = (rep.railwayItems || [])
+        .filter((item) => {
+          const itemIdClean = (item.id || '').replace(/^item-(ant|dis)-/, '');
+          const itemTrainId = item.trainId || '';
+          const itemCode = (item.trainCode || '').trim().toUpperCase();
+          const origCode = (item.originalTrainCode || '').trim().toUpperCase();
+          if (itemTrainId && targetTrainIds.has(itemTrainId)) return false;
+          if (itemIdClean && targetTrainIds.has(itemIdClean)) return false;
+          if (itemCode && targetTrainCodes.has(itemCode)) return false;
+          if (origCode && targetTrainCodes.has(origCode)) return false;
+          return true;
+        })
+        .map((item) => ({
+          ...item,
+          acceptanceLots: (item.acceptanceLots || []).filter((lot) => {
+            const c = (lot.trainCode || '').trim().toUpperCase();
+            return !c || !targetAcceptedCodes.has(c);
+          }),
+        }));
+
+      const mergedDeletedCodes = Array.from(
+        new Set([...(rep.deletedTrainCodes || []), ...allRemovedCodes])
+      );
+
+      return {
+        ...rep,
+        acceptanceLots: cleanedLots,
+        railwayItems: cleanedRailwayItems,
+        deletedTrainCodes: mergedDeletedCodes,
+      };
+    });
+
     const nextCycles = latestStateRef.current.operationalCycles;
 
     if (operationalSyncTimerRef.current) {
@@ -1361,14 +1569,25 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       operationalSyncTimerRef.current = null;
     }
     skipNextOperationalEffectRef.current = true;
+    latestStateRef.current = {
+      ...latestStateRef.current,
+      shiftReports: nextReports,
+      trains: nextTrains,
+    };
     setShiftReports(nextReports);
     setTrains(nextTrains);
     runTrackedDbWrite(saveAllOperationalStateToDb(nextReports, nextCycles, nextTrains));
     logUserAction(
       'RELATORIO_TURNO',
       'EXCLUIR_RELATORIO_TURNO',
-      `Relatório excluído: ${target?.reportNumber || reportId} (${target?.date || ''} ${target?.shiftHorario || ''})`,
-      target?.reportNumber || reportId
+      `Relatório excluído: ${target.reportNumber || reportId} (${target.date || ''} ${target.shiftHorario || ''}) — ${removedCount} composição(ões) removida(s) e ${archivedCount} comparativo(s) preservado(s) no Consolidado`,
+      target.reportNumber || reportId
+    );
+    showToast(
+      archivedCount > 0
+        ? `Relatório excluído. Cards e aceites removidos; ${archivedCount} comparativo(s) com registros preservado(s) no Consolidado de Comparativos.`
+        : 'Relatório excluído junto aos cards da Gestão Ferroviária e detalhamentos de aceite vinculados.',
+      'info'
     );
   };
 
@@ -2649,6 +2868,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const getTerminalWagonsRemaining = (terminalId: string): number => {
     const activeTrains = trains.filter(
       (t) =>
+        !t.archivedFromDeletedReport &&
         (terminalId === 'ALL' || t.terminalId === terminalId) &&
         t.trainStatus !== 'CONCLUIDO' &&
         t.trainStatus !== 'CANCELADO'

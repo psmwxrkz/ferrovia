@@ -89,12 +89,17 @@ export const DashboardFIPS: React.FC<DashboardFIPSProps> = ({
 }) => {
   const {
     terminals,
-    trains,
+    trains: allTrains,
     shiftReports,
     activeTerminalId,
     setActiveTerminalId,
     getTerminalWagonsRemaining,
   } = useRailway();
+
+  const trains = useMemo(
+    () => (allTrains || []).filter((t) => !t.archivedFromDeletedReport),
+    [allTrains]
+  );
 
   // Animação das barras de carregamento/nível do zero até o valor real ao acessar o módulo
   const [animateLevels, setAnimateLevels] = useState(false);

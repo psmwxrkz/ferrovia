@@ -29,10 +29,38 @@ export interface TrainComparativeSummary {
 }
 
 /**
- * Checks whether a train comparative is finalized.
+ * Checks whether a train comparative has operational records worth preserving
+ * (finalized discharge, any wagon marked as departed/discharged, terminal weighing,
+ * weight shortage/divergence, abnormal inspection, or observation).
+ */
+export const hasComparativeOperationalRecords = (train: TrainForecast): boolean => {
+  if (!train) return false;
+  if (train.trainStatus === 'CONCLUIDO') return true;
+  const wagons = train.wagons || [];
+  return wagons.some((w) => {
+    if (w.isDischarged || w.hasDeparted) return true;
+    if (w.inspectionStatus && w.inspectionStatus !== 'OK') return true;
+    if (w.varianceKg !== undefined && w.varianceKg !== null && Math.abs(Number(w.varianceKg)) > 500) {
+      return true;
+    }
+    const brutoTerm = Number(w.grossTerminalWeightKg) || 0;
+    const brutoOrig = Number(w.grossOriginWeightKg) || 0;
+    if (brutoTerm > 0) return true;
+    if (brutoTerm > 0 && brutoOrig > 0 && Math.abs(brutoTerm - brutoOrig) > 500) return true;
+    if (w.inspectionNote && w.inspectionNote.trim()) return true;
+    if (w.observation && w.observation.trim()) return true;
+    return false;
+  });
+};
+
+/**
+ * Checks whether a train comparative should appear in Consolidado de Comparativos.
  */
 export const isTrainFinalizedComparative = (train: TrainForecast): boolean => {
   if (!train) return false;
+  if (train.archivedFromDeletedReport) {
+    return hasComparativeOperationalRecords(train);
+  }
   if (train.trainStatus === 'CONCLUIDO') return true;
   const wagons = train.wagons || [];
   return wagons.length > 0 && wagons.every((w) => Boolean(w.isDischarged || w.hasDeparted));

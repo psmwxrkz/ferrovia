@@ -82,6 +82,7 @@ export interface RailwayShiftTrainItem {
   docArrivalTime: string; // Data-hora da documentação que chegou
   trainCode: string; // Prefixo do trem (ex: "Z90", "Z84")
   docStatus: DocStatusShift; // S/DOC | ANTECIPAÇÃO | ACEITE
+  antecipacaoSetAt?: string; // Timestamp ISO de quando o status foi definido como ANTECIPAÇÃO
   dockingTime: string; // Horário de encoste
   conferenceStatus: StatusSimNao; // REALIZADA / NÃO REALIZADA
   typingStatus: StatusSimNao; // REALIZADA / NÃO REALIZADA
@@ -118,6 +119,7 @@ export interface TrainForecast {
   terminalUnit?: TerminalUnit; // 'TEG' | 'TEAG'
   shiftDocArrivalTime?: string;
   shiftDocStatus?: DocStatusShift | string;
+  antecipacaoSetAt?: string; // Timestamp ISO de quando o status foi definido como ANTECIPAÇÃO
   dockingTime?: string;
   acceptanceTime?: string;
   acceptanceDate?: string;
@@ -131,6 +133,9 @@ export interface TrainForecast {
   locomotives: Locomotive[];
   wagons: WagonItem[];
   notes?: string;
+  archivedFromDeletedReport?: boolean;
+  archivedFromReportAt?: string;
+  archivedFromReportNumber?: string;
 }
 
 export interface WagonPositionRow {

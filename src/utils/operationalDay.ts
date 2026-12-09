@@ -217,6 +217,7 @@ export const getAccumulatedDataForNewReport = (
     if (!activeTrains || activeTrains.length === 0) return;
 
     activeTrains.forEach((t) => {
+      if (t.archivedFromDeletedReport) return;
       const dischargedCount = t.wagons?.filter((w) => w.isDischarged).length || 0;
       const isFullyDischarged = (t.wagons?.length || 0) > 0 && dischargedCount === t.wagons.length;
       const isEmDescarga =
@@ -302,7 +303,7 @@ export const getAccumulatedDataForNewReport = (
     if (!activeTrains || activeTrains.length === 0) return;
 
     activeTrains.forEach((t) => {
-      if (t.trainStatus === 'CONCLUIDO') return;
+      if (t.archivedFromDeletedReport || t.trainStatus === 'CONCLUIDO') return;
       const isEmDescarga =
         t.trainStatus === 'EM_DESCARGA' ||
         t.shiftDocStatus === 'ACEITE' ||
@@ -319,6 +320,8 @@ export const getAccumulatedDataForNewReport = (
             docArrivalTime: t.shiftDocArrivalTime || t.eta || '',
             trainCode: t.trainCode,
             docStatus: (t.shiftDocStatus as any) || 'ANTECIPAÇÃO',
+            antecipacaoSetAt:
+              (t.shiftDocStatus || 'ANTECIPAÇÃO') === 'ANTECIPAÇÃO' ? t.antecipacaoSetAt : undefined,
             dockingTime: '', // Vem em branco para novo relatório não deixar de atualizar
             conferenceStatus: t.conferenceStatus || 'REALIZADA',
             typingStatus: t.typingStatus || 'REALIZADA',

@@ -626,7 +626,9 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                             onClick={() => toggleOpGroupCollapse(group.opDateKey)}
                             className={`px-3 py-1.5 rounded-lg border text-xs font-black font-mono uppercase flex items-center gap-1.5 transition-all cursor-pointer shadow-xs ${
                               isGroupCollapsed
-                                ? 'bg-orange-500 hover:bg-orange-600 text-white border-orange-400'
+                                ? `bg-orange-500 hover:bg-orange-600 text-white border-orange-400${
+                                    !group.isCompleted ? ' animate-subtle-expand' : ''
+                                  }`
                                 : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
                             }`}
                             title={isGroupCollapsed ? "Expandir relatórios vinculados a este fechamento" : "Minimizar e ocultar relatórios vinculados"}
@@ -690,7 +692,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                             }`}
                             title={
                               isDone
-                                ? `Relatório do turno ${slot.horario} já finalizado (atalho rápido desabilitado)`
+                                ? `Relatório do turno ${slot.horario} já finalizado.`
                                 : slot.report
                                 ? `Editar rascunho em andamento de ${slot.horario}`
                                 : `Formalizar relatório para o turno ${slot.horario} do ciclo ${group.opDateKey}`
@@ -765,6 +767,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
               const items = [...(report.railwayItems || [])];
               if (!report.isFinalized || report.isDraft) {
                 (trains || []).forEach((t) => {
+                  if (t.archivedFromDeletedReport) return;
                   const isEmDescarga =
                     t.trainStatus === 'EM_DESCARGA' ||
                     t.shiftDocStatus === 'ACEITE' ||
@@ -897,11 +900,26 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                   className="bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 cursor-pointer border-b border-slate-800 transition-colors select-none"
                 >
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    {/* Minimalist Icon & Compact Title */}
-                    <span className="bg-slate-800 text-amber-300 border border-slate-700 font-mono font-black text-xs px-2.5 py-0.5 rounded-md flex items-center gap-1.5 shadow-2xs">
-                      <FileText className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-                      R-{(report.shiftHorario || '07X13').toUpperCase()}
-                      {report.shiftLetter ? `-${report.shiftLetter.toUpperCase()}` : ''}
+                    {/* Badge moderno de Horário e Turno para leitura rápida */}
+                    <span className="inline-flex items-center gap-2 bg-slate-800/95 border border-slate-700/90 px-2.5 py-1 rounded-lg shadow-xs">
+                      <span className="inline-flex items-center gap-1.5 font-mono font-black text-sm tracking-wide text-white">
+                        <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                        <span>{report.shiftHorario || '07x13'}</span>
+                      </span>
+                      {report.shiftLetter && (
+                        <>
+                          <span className="h-3.5 w-[1px] bg-slate-600/80" aria-hidden="true" />
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[11px] font-mono font-black uppercase tracking-wider leading-none border ${
+                              report.isFinalized && !report.isDraft
+                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                            }`}
+                          >
+                            TURNO {report.shiftLetter.toUpperCase()}
+                          </span>
+                        </>
+                      )}
                     </span>
 
                     {report.isDraft ? (
@@ -942,19 +960,6 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                         <span className="hidden sm:inline">BAIXAR PDF</span>
                       </button>
                     )}
-
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEmailTargetReport(report);
-                      }}
-                      className="px-2.5 py-1 bg-[#0078d4] hover:bg-[#006cc1] text-white font-bold rounded text-[11px] flex items-center gap-1 transition-all cursor-pointer font-mono uppercase shadow-xs border border-[#0060ad]"
-                      title="Enviar Relatório por E-mail (Outlook Web / Power Automate)"
-                    >
-                      <Mail className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">E-MAIL</span>
-                    </button>
-
                     <button
                       onClick={() => {
                         if (report.isFinalized) {
@@ -965,7 +970,11 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                           onEditClick(report);
                         }
                       }}
-                      className="px-2.5 py-1 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded text-[11px] flex items-center gap-1 transition-colors cursor-pointer font-mono uppercase shadow-xs"
+                      className={`px-2.5 py-1 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded text-[11px] flex items-center gap-1 transition-colors cursor-pointer font-mono uppercase shadow-xs border ${
+                        !report.isFinalized || report.isDraft
+                          ? 'border-sky-300/70 animate-subtle-float-pulse'
+                          : 'border-transparent'
+                      }`}
                       title={report.isFinalized ? "Editar Relatório Finalizado (Senha 0000)" : "Editar Relatório de Turno"}
                     >
                       <Pencil className="w-3 h-3" />
@@ -1007,7 +1016,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                         ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
                         : 'bg-gradient-to-r from-amber-500 to-orange-400'
                     }`}
-                    style={{ width: animateLevels ? (report.isFinalized ? '100%' : '50%') : '0%' }}
+                    style={{ width: animateLevels ? '100%' : '0%' }}
                   />
                 </div>
 
@@ -1076,11 +1085,6 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                               <Layers className="w-3.5 h-3.5 text-cyan-400" />
                               <span>POSIÇÃO DE VAGÕES</span>
                             </div>
-                            {posTotals.total > 0 && (
-                              <span className="text-[10px] font-black bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 px-2 py-0.5 rounded">
-                                TOTAL: {posTotals.total} VAGÕES
-                              </span>
-                            )}
                           </div>
 
                           <div className="overflow-x-auto">
@@ -1700,7 +1704,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                   <span>Atenção: Esta ação é irreversível.</span>
                 </p>
                 <p className="text-[11px] text-red-800">
-                  Você está excluindo o relatório <strong className="font-mono">{deleteTargetReport.reportNumber} (Turno {deleteTargetReport.shiftLetter})</strong> .
+                  Você está excluindo o relatório <strong className="font-mono">{deleteTargetReport.reportNumber} (Turno {deleteTargetReport.shiftLetter})</strong>. Os cards da Gestão Ferroviária e os registros de aceite vinculados serão removidos; comparativos com vagões de saída, pesagem ou anomalia/quebra continuarão preservados no Consolidado de Comparativos.
                 </p>
               </div>
 

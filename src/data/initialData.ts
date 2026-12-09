@@ -12,7 +12,7 @@ import {
 } from '../types';
 import { buildAcceptanceLotsFromTrain } from '../utils/acceptanceLotsBuilder';
 import { createDefaultWagonPositions } from '../utils/wagonPositions';
-import { getCurrentOperationalDayKey } from '../utils/operationalDay';
+import { getCurrentOperationalDayKey, parseBrOrIsoDate } from '../utils/operationalDay';
 
 export const INITIAL_TERMINALS: Terminal[] = [
   {
@@ -253,6 +253,7 @@ function trainToShiftItem(
         : `${getCurrentOperationalDayKey()} 14:20`),
     trainCode: train.trainCode,
     docStatus: status,
+    antecipacaoSetAt: status === 'ANTECIPAÇÃO' ? train.antecipacaoSetAt : undefined,
     dockingTime: status === 'ACEITE' ? (train.acceptanceTime || train.dockingTime || '') : '',
     conferenceStatus: hasComp ? 'REALIZADA' : 'NÃO REALIZADA',
     typingStatus: hasComp ? 'REALIZADA' : 'NÃO REALIZADA',
@@ -266,12 +267,13 @@ function trainToShiftItem(
 }
 
 /**
- * Gera o conjunto completo de dados de demonstração para o botão "Restaurar" do Supervisor:
+ * Gera o conjunto completo de dados de demonstração para o botão "Dados Fictícios" do Supervisor:
  * - 3 previsões no TEG: 1 VLI sem comparativo, 1 RUMO com comparativo concluído, 1 RUMO sem comparativo
  * - 2 previsões no TEAG: 1 RUMO com comparativo concluído, 1 MRS com comparativo pendente
  * - 1 único trem em descarga (aceite) no TEAG, com 24 de 60 vagões já marcados como saída
+ * - Exatamente 3 trens finalizados (últimas 24h): 2 trens TEAG e 1 trem TEG com comparativo concluído
  * - Ciclo diário atual com turnos 07x13 e 13x19 finalizados e turno 19x01 em aberto contendo todas as previsões + trem em descarga
- * - 3 ciclos diários anteriores totalmente finalizados (07x13, 13x19, 19x01, 01x07) com composições concluídas
+ * - 3 ciclos diários anteriores totalmente finalizados (07x13, 13x19, 19x01, 01x07)
  */
 export function buildDemoRestoreData(): {
   trains: TrainForecast[];
@@ -309,6 +311,7 @@ export function buildDemoRestoreData(): {
     trainStatus: 'EM_VIAGEM',
     shiftDocArrivalTime: `${todayKey} 19:15`,
     shiftDocStatus: 'ANTECIPAÇÃO',
+    antecipacaoSetAt: parseBrOrIsoDate(`${todayKey} 19:15`).toISOString(),
     dockingTime: '',
     conferenceStatus: 'NÃO REALIZADA',
     typingStatus: 'NÃO REALIZADA',
@@ -352,6 +355,7 @@ export function buildDemoRestoreData(): {
     trainStatus: 'EM_PATIO',
     shiftDocArrivalTime: `${todayKey} 15:40`,
     shiftDocStatus: 'ANTECIPAÇÃO',
+    antecipacaoSetAt: parseBrOrIsoDate(`${todayKey} 15:40`).toISOString(),
     dockingTime: '',
     conferenceStatus: 'REALIZADA',
     typingStatus: 'REALIZADA',
@@ -424,6 +428,7 @@ export function buildDemoRestoreData(): {
     trainStatus: 'EM_PATIO',
     shiftDocArrivalTime: `${todayKey} 16:20`,
     shiftDocStatus: 'ANTECIPAÇÃO',
+    antecipacaoSetAt: parseBrOrIsoDate(`${todayKey} 16:20`).toISOString(),
     dockingTime: '',
     conferenceStatus: 'REALIZADA',
     typingStatus: 'REALIZADA',
@@ -453,6 +458,7 @@ export function buildDemoRestoreData(): {
     trainStatus: 'EM_VIAGEM',
     shiftDocArrivalTime: `${todayKey} 19:30`,
     shiftDocStatus: 'ANTECIPAÇÃO',
+    antecipacaoSetAt: parseBrOrIsoDate(`${todayKey} 19:30`).toISOString(),
     dockingTime: '',
     conferenceStatus: 'NÃO REALIZADA',
     typingStatus: 'NÃO REALIZADA',
@@ -596,6 +602,50 @@ export function buildDemoRestoreData(): {
     wagons: todayDoneTeagWagons,
   };
 
+  const todayDoneTeag2Wagons = buildDemoWagons({
+    trainId: 'demo-train-today-done-teag-3',
+    count: 60,
+    platePrefix: 'HFE',
+    plateStartNum: 614200,
+    commodity: 'AÇÚCAR',
+    lots: [
+      { untilIndex: 35, client: 'RAIZEN', originName: 'ITIRAPINA' },
+      { untilIndex: 60, client: 'SUISSE', originName: 'PRADOPOLIS' },
+    ],
+    departedCount: 60,
+    dischargeDateIso: todayIso,
+  });
+
+  const todayDoneTeag2: TrainForecast = {
+    id: 'demo-train-today-done-teag-3',
+    trainCode: 'I52',
+    railroad: 'RUMO',
+    eta: `${todayIso} 13:45`,
+    terminalId: 'term-teag',
+    terminalUnit: 'TEAG',
+    terminalName: 'Terminal Exportador de Açúcar',
+    commodity: 'AÇÚCAR',
+    wagonsCount: 60,
+    estimatedTonnageTn: 6000,
+    origin: 'ITIRAPINA',
+    docStatus: 'OK_DOCUMENTACAO',
+    listStatus: 'OK_LISTAGEM',
+    trainStatus: 'CONCLUIDO',
+    shiftDocArrivalTime: `${todayKey} 12:15`,
+    shiftDocStatus: 'ACEITE',
+    dockingTime: '13:45',
+    acceptanceTime: '13:45',
+    acceptanceDate: todayKey,
+    conferenceStatus: 'REALIZADA',
+    typingStatus: 'REALIZADA',
+    confrontationStatus: 'REALIZADA',
+    comparativoStatus: 'REALIZADA',
+    client: 'RAIZEN/SUISSE',
+    createdAt: `${todayIso} 12:15`,
+    locomotives: [],
+    wagons: todayDoneTeag2Wagons,
+  };
+
   trains.push(
     teagActiveDischarge,
     tegPrevVliNoComp,
@@ -604,7 +654,8 @@ export function buildDemoRestoreData(): {
     teagPrevRumoDone,
     teagPrevMrsPending,
     todayDoneTeg,
-    todayDoneTeag
+    todayDoneTeag,
+    todayDoneTeag2
   );
 
   // Lotes de aceite acumulados do ciclo atual
@@ -614,6 +665,7 @@ export function buildDemoRestoreData(): {
   ];
   const todayLots13x19: TrainAcceptanceLot[] = [
     ...todayLots07x13,
+    ...buildAcceptanceLotsFromTrain(todayDoneTeag2, todayKey, '13:45'),
     ...buildAcceptanceLotsFromTrain(teagActiveDischarge, todayKey, '16:40'),
   ];
 
@@ -624,7 +676,7 @@ export function buildDemoRestoreData(): {
     id: 'demo-rep-curr-07x13',
     reportNumber: `RT-${todayCleanDigits}-07x13-A`,
     date: todayKey,
-    balancistaName: 'CARLOS EDUARDO',
+    balancistaName: 'Daniel Florêncio',
     shiftHorario: '07x13',
     shiftLetter: 'A',
     terminalId: 'term-teg-teag',
@@ -661,7 +713,7 @@ export function buildDemoRestoreData(): {
     id: 'demo-rep-curr-13x19',
     reportNumber: `RT-${todayCleanDigits}-13x19-B`,
     date: todayKey,
-    balancistaName: 'FERNANDA LIMA',
+    balancistaName: 'Thayssa Castro',
     shiftHorario: '13x19',
     shiftLetter: 'B',
     terminalId: 'term-teg-teag',
@@ -679,14 +731,15 @@ export function buildDemoRestoreData(): {
     trucksInTerminal: 38,
     railwayItems: [
       trainToShiftItem(tegPrevRumoDone, '13x19', 'ANTECIPAÇÃO'),
+      trainToShiftItem(todayDoneTeag2, '13x19', 'ACEITE'),
       trainToShiftItem(teagActiveDischarge, '13x19', 'ACEITE'),
       trainToShiftItem(teagPrevRumoDone, '13x19', 'ANTECIPAÇÃO'),
     ],
     acceptanceLots: todayLots13x19,
-    totalWagonsWeighed: 200,
-    totalTonnageTn: 20000,
+    totalWagonsWeighed: 260,
+    totalTonnageTn: 26000,
     occurrences:
-      'Registrado aceite do trem A392 no TEAG às 16:40 com descarga em ritmo normal. Comparativos dos trens previstos Z812 (TEG) e A408 (TEAG) formalizados.',
+      'Descarga concluída do trem I52 (TEAG) e registrado aceite do trem I84 no TEAG às 16:40 com descarga em ritmo normal. Comparativos dos trens previstos I66 (TEG) e I10 (TEAG) formalizados.',
     isDraft: false,
     isFinalized: true,
     finalizedAt: `${todayIso} 19:02`,
@@ -699,7 +752,7 @@ export function buildDemoRestoreData(): {
     id: 'demo-rep-curr-19x01',
     reportNumber: `RT-${todayCleanDigits}-19x01-C`,
     date: todayKey,
-    balancistaName: 'RAFAEL MENDES',
+    balancistaName: 'Iasmin Goes',
     shiftHorario: '19x01',
     shiftLetter: 'C',
     terminalId: 'term-teg-teag',
@@ -729,7 +782,7 @@ export function buildDemoRestoreData(): {
     totalWagonsWeighed: 410,
     totalTonnageTn: 41000,
     occurrences:
-      'Descarga em andamento no TEAG (trem A392 — 24/60 vagões com saída). Aguardando documentação/formalização dos trens previstos V314, Z845 (TEG) e K529 (TEAG).',
+      'Descarga em andamento no TEAG (trem I84 — 24/60 vagões com saída). Aguardando documentação/formalização dos trens previstos U74, R80 (TEG) e M88 (TEAG).',
     isDraft: true,
     isFinalized: false,
     updatedAt: `${todayIso} 20:15`,
@@ -844,10 +897,10 @@ export function buildDemoRestoreData(): {
     balancista: string;
     endHour: string;
   }> = [
-    { horario: '07x13', letter: 'A', balancista: 'CARLOS EDUARDO', endHour: '13:02' },
-    { horario: '13x19', letter: 'B', balancista: 'FERNANDA LIMA', endHour: '19:03' },
-    { horario: '19x01', letter: 'C', balancista: 'RAFAEL MENDES', endHour: '01:04' },
-    { horario: '01x07', letter: 'D', balancista: 'JULIANA COSTA', endHour: '06:58' },
+    { horario: '07x13', letter: 'A', balancista: 'Daniel Florêncio', endHour: '13:02' },
+    { horario: '13x19', letter: 'B', balancista: 'Thayssa Castro', endHour: '19:03' },
+    { horario: '19x01', letter: 'C', balancista: 'Iasmin Goes', endHour: '01:04' },
+    { horario: '01x07', letter: 'D', balancista: 'Giovanna Vieira', endHour: '06:58' },
   ];
 
   pastCycleConfigs.forEach((cfg) => {
@@ -935,8 +988,6 @@ export function buildDemoRestoreData(): {
       }),
     };
 
-    trains.push(pastTegTrain, pastTeagTrain);
-
     const tegLots = buildAcceptanceLotsFromTrain(pastTegTrain, cfg.dateBR, cfg.tegTrain.acceptanceTime);
     const teagLots = buildAcceptanceLotsFromTrain(pastTeagTrain, cfg.dateBR, cfg.teagTrain.acceptanceTime);
 
@@ -985,6 +1036,7 @@ export function buildDemoRestoreData(): {
         trucksInTerminal: 28 + sIdx * 3,
         railwayItems: items,
         acceptanceLots: lots,
+        deletedTrainCodes: [cfg.tegTrain.code, cfg.teagTrain.code],
         totalWagonsWeighed: totalW,
         totalTonnageTn: totalW * 100,
         occurrences:

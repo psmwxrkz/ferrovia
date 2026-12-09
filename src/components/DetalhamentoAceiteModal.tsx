@@ -49,7 +49,7 @@ export const DetalhamentoAceiteModal: React.FC<DetalhamentoAceiteModalProps> = (
     const codeUpper = (trainCode || '').trim().toUpperCase();
     if (!codeUpper) return { time: '', isLocked: false };
     const matchedTrain = (trains || []).find(
-      (t) => (t.trainCode || '').trim().toUpperCase() === codeUpper
+      (t) => !t.archivedFromDeletedReport && (t.trainCode || '').trim().toUpperCase() === codeUpper
     );
     const time = matchedTrain?.acceptanceTime?.trim() || '';
     const isAcceptedTrain = Boolean(
