@@ -853,7 +853,7 @@ export const GestaoFerroviaria: React.FC<GestaoFerroviariaProps> = ({
               <span>{train.trainCode}</span>
             </span>
             <span
-              className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-black uppercase shadow-2xs ${
+              className={`px-2.5 py-1 rounded-md border text-xs font-mono font-black uppercase tracking-wide shadow-2xs ${
                 terminalType === 'TEG'
                   ? 'bg-orange-100 text-orange-950 border-orange-300'
                   : terminalType === 'TEAG'
