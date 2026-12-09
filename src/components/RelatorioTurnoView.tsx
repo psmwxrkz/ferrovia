@@ -586,7 +586,7 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                       <div className="flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="text-sm sm:text-base font-black font-mono tracking-tight text-white uppercase flex items-center gap-2">
-                            CICLO RELATÓRIO DIÁRIO — {group.opDateKey}
+                            CICLO DIÁRIO — {group.opDateKey}
                           </h3>
                           <span
                             title={`Ciclo diário: ${cycleRange.fullRangeLabel}`}
