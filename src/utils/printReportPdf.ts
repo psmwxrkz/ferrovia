@@ -7,6 +7,7 @@ import {
   getWagonPositionRowTotal,
   getWagonPositionColumnTotals,
 } from './wagonPositions';
+import { normalizeRoadTippers } from './roadTippers';
 
 function escapeHtml(text: string): string {
   return String(text || '')
@@ -40,7 +41,7 @@ function renderSingleReportHtml(
     report.tegTrainProduct || report.tegProduct || 'SOJA',
     report.teagTrainProduct || report.teagProduct || 'AÇÚCAR'
   );
-  const wagonPosTotals = getWagonPositionColumnTotals(wagonPosRows);
+  const roadTippers = normalizeRoadTippers(report.roadTippers);
 
   // Railway items
   const items = report.railwayItems || [];
@@ -85,52 +86,54 @@ function renderSingleReportHtml(
           : ''
       }
 
-      <!-- Header Banner -->
-      <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white rounded-xl p-3 border border-slate-700 shadow-md flex items-center justify-between gap-4 font-mono relative overflow-hidden">
+      <!-- Header Banner (Compacto) -->
+      <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white rounded-lg py-1.5 px-3 border border-slate-700 shadow-sm flex items-center justify-between gap-3 font-mono relative overflow-hidden">
         <!-- Left: Logos TEG & TEAG -->
-        <div class="flex items-center pr-4 border-r border-slate-700/80 shrink-0">
-          <img src="${escapeHtml(new URL(`${import.meta.env.BASE_URL}teg-teag-branco.png`, window.location.origin).href)}" alt="Logos TEG e TEAG" width="122" height="44" style="width: 122px; height: 44px; object-fit: contain;" />
+        <div class="flex items-center pr-3 border-r border-slate-700/80 shrink-0">
+          <img src="${escapeHtml(new URL(`${import.meta.env.BASE_URL}teg-teag-branco.png`, window.location.origin).href)}" alt="Logos TEG e TEAG" width="90" height="32" style="width: 90px; height: 32px; object-fit: contain;" />
         </div>
 
         <!-- Center: Title Centered -->
         <div class="text-center flex-1 px-2 flex items-center justify-center">
-          <h1 class="text-lg sm:text-xl font-black tracking-wider text-white uppercase text-center leading-tight">
+          <h1 class="text-sm sm:text-base font-black tracking-wider text-white uppercase text-center leading-tight">
             RELATÓRIO DIÁRIO DE BALANÇA
           </h1>
         </div>
 
-        <!-- Right: Shift / Date / Period Box -->
-        <div class="border border-slate-700 bg-slate-900/90 rounded-lg p-2 px-3 text-right text-xs space-y-1 font-mono shrink-0 min-w-[140px] shadow-inner">
-          <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-1">
-            <span class="text-slate-400 text-[10px] uppercase font-bold">TURNO</span>
-            <strong class="text-white font-bold">${escapeHtml(report.shiftLetter)}</strong>
+        <!-- Right: Shift / Date / Period Compact Strip -->
+        <div class="border border-slate-700 bg-slate-900/90 rounded-md py-1 px-2.5 flex items-center gap-3 text-[11px] font-mono shrink-0 shadow-inner">
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400 text-[9.5px] uppercase font-bold">TURNO</span>
+            <strong class="text-white font-black">${escapeHtml(report.shiftLetter)}</strong>
           </div>
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-slate-400 text-[10px] uppercase font-bold">DATA</span>
-            <strong class="text-white font-bold">${escapeHtml(formatDateBR(report.date))}</strong>
+          <span class="text-slate-700">|</span>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400 text-[9.5px] uppercase font-bold">DATA</span>
+            <strong class="text-white font-black">${escapeHtml(formatDateBR(report.date))}</strong>
           </div>
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-slate-400 text-[10px] uppercase font-bold">HORÁRIO</span>
-            <strong class="text-white font-bold">${escapeHtml(report.shiftHorario)}</strong>
+          <span class="text-slate-700">|</span>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400 text-[9.5px] uppercase font-bold">HORÁRIO</span>
+            <strong class="text-white font-black">${escapeHtml(report.shiftHorario)}</strong>
           </div>
         </div>
       </div>
 
       <!-- Posição de Vagões por Ramal (Compacta) -->
-      <div class="border border-slate-300 rounded-lg bg-slate-50/50 p-2.5 space-y-2">
-        <div class="bg-slate-800 text-white px-3 py-1.5 font-mono text-xs sm:text-sm font-black uppercase rounded flex items-center justify-between leading-normal">
+      <div class="border border-slate-300 rounded-lg bg-slate-50/50 p-1.5 space-y-1">
+        <div class="bg-slate-800 text-white px-2.5 py-1 font-mono text-[11px] font-black uppercase rounded flex items-center justify-between leading-normal">
           <span>POSIÇÃO DE VAGÕES</span>
         </div>
-        <table style="width:100%; text-align:center;" class="wagon-pos-table w-full text-center border-collapse text-[11px] sm:text-xs font-mono border border-slate-300 bg-white">
+        <table style="width:100%; text-align:center;" class="wagon-pos-table w-full text-center border-collapse text-[10px] font-mono border border-slate-300 bg-white">
           <thead>
-            <tr class="bg-slate-900 text-white text-[10px] uppercase border-b border-slate-400">
-              <th class="py-1 px-2 text-left border-r border-slate-700" style="width:22%;">CLIENTES</th>
-              <th class="py-1 px-1.5 border-r border-slate-700" style="width:13%;">PRODUTO</th>
-              <th class="py-1 px-1.5 border-r border-slate-700" style="width:13%;">RAMAL 100</th>
-              <th class="py-1 px-1.5 border-r border-slate-700" style="width:13%;">RAMAL 200</th>
-              <th class="py-1 px-1.5 border-r border-slate-700" style="width:13%;">RAMAL 300</th>
-              <th class="py-1 px-1.5 border-r border-slate-700" style="width:16%;">AGUARDANDO 1ª PESAGEM</th>
-              <th class="py-1 px-1.5 bg-slate-950" style="width:10%;">STATUS</th>
+            <tr class="bg-slate-900 text-white text-[9.5px] uppercase border-b border-slate-400">
+              <th class="py-0.5 px-1.5 text-left border-r border-slate-700" style="width:22%;">CLIENTES</th>
+              <th class="py-0.5 px-1.5 border-r border-slate-700" style="width:13%;">PRODUTO</th>
+              <th class="py-0.5 px-1.5 border-r border-slate-700" style="width:13%;">RAMAL 100</th>
+              <th class="py-0.5 px-1.5 border-r border-slate-700" style="width:13%;">RAMAL 200</th>
+              <th class="py-0.5 px-1.5 border-r border-slate-700" style="width:13%;">RAMAL 300</th>
+              <th class="py-0.5 px-1.5 border-r border-slate-700" style="width:16%;">AGUARDANDO 1ª PESAGEM</th>
+              <th class="py-0.5 px-1.5 bg-slate-950" style="width:10%;">STATUS</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-200">
@@ -150,7 +153,7 @@ function renderSingleReportHtml(
 
                 return `
               <tr class="${bgClass} ${isFirstTeag ? 'border-t-2 border-slate-400' : ''}">
-                <td class="py-0.5 px-2 text-left border-r border-slate-200 ${
+                <td class="py-0.5 px-1.5 text-left border-r border-slate-200 ${
                   row.isEmptyWagons ? 'font-bold italic text-slate-600' : 'font-black text-slate-900'
                 }">${escapeHtml(row.clientLabel)}</td>
                 <td class="py-0.5 px-1.5 border-r border-slate-200 font-bold text-slate-700">${
@@ -387,6 +390,43 @@ function renderSingleReportHtml(
             </table>
           </div>
         </div>
+
+        <!-- Tombadores / Moegas — Último Caminhão na Boca de Descarga -->
+        <div class="border border-slate-300 rounded bg-white">
+          <div class="bg-slate-800 text-white px-2.5 py-1 font-mono text-[10.5px] font-black uppercase leading-normal rounded-t">
+            ÚLTIMO CAMINHÃO NA BOCA DE DESCARGA — TOMBADORES / MOEGAS
+          </div>
+          <table style="width:100%; text-align:center;" class="wagon-pos-table w-full text-center border-collapse text-[10.5px] font-mono bg-white">
+            <thead>
+              <tr class="bg-slate-100 text-slate-800 text-[9.5px] uppercase border-b border-slate-300">
+                <th class="py-0.5 px-1.5 bg-slate-700 text-slate-200 border-r border-slate-300" style="width:68px;">LOCAL</th>
+                ${roadTippers
+                  .map(
+                    (tipper, idx) =>
+                      `<th class="py-0.5 px-1 font-black ${
+                        idx < roadTippers.length - 1 ? 'border-r border-slate-200' : ''
+                      }">${escapeHtml(tipper.name)}</th>`
+                  )
+                  .join('')}
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="font-mono font-black text-[11px] border-t border-slate-200">
+                <td class="py-1 px-1.5 bg-slate-100 text-slate-700 border-r border-slate-200 uppercase">HORA:</td>
+                ${roadTippers
+                  .map(
+                    (tipper, idx) =>
+                      `<td class="py-1 px-1 ${
+                        tipper.lastTruckTime ? 'text-slate-900' : 'text-slate-400'
+                      } ${idx < roadTippers.length - 1 ? 'border-r border-slate-200' : ''}">${
+                        tipper.lastTruckTime ? escapeHtml(tipper.lastTruckTime) : '—'
+                      }</td>`
+                  )
+                  .join('')}
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <!-- Observações / Ocorrências -->
@@ -425,6 +465,7 @@ function normalizeReportForPdf(input: ReportPdfInput): ShiftReport {
     wagonPositions: input.wagonPositions,
     tegTrucks: input.tegTrucks,
     teagTrucks: input.teagTrucks,
+    roadTippers: input.roadTippers,
     tegProduct: input.tegProduct,
     teagProduct: input.teagProduct,
     tegTrainProduct: input.tegTrainProduct,
@@ -585,9 +626,9 @@ export function generateConsolidatedCyclePdfBlob(
       vertical-align: middle !important;
     }
     .wagon-pos-table th, .wagon-pos-table td {
-      padding: 4px 6px !important;
-      font-size: 11px !important;
-      line-height: 1.35 !important;
+      padding: 2px 5px !important;
+      font-size: 10px !important;
+      line-height: 1.2 !important;
       vertical-align: middle !important;
     }
     .railway-print-table th, .railway-print-table td {
@@ -826,10 +867,10 @@ export function openReportPdfPrintView(
     }
     .compact-sheet-rules .wagon-pos-table th,
     .compact-sheet-rules .wagon-pos-table td {
-      padding-top: 3px !important;
-      padding-bottom: 3px !important;
-      font-size: 11px !important;
-      line-height: 1.35 !important;
+      padding-top: 2px !important;
+      padding-bottom: 2px !important;
+      font-size: 10px !important;
+      line-height: 1.2 !important;
       vertical-align: middle !important;
     }
 
@@ -894,10 +935,10 @@ export function openReportPdfPrintView(
       }
       .document-sheet.is-target-report .wagon-pos-table th,
       .document-sheet.is-target-report .wagon-pos-table td {
-        padding-top: 3px !important;
-        padding-bottom: 3px !important;
-        font-size: 11px !important;
-        line-height: 1.35 !important;
+        padding-top: 2px !important;
+        padding-bottom: 2px !important;
+        font-size: 10px !important;
+        line-height: 1.2 !important;
         vertical-align: middle !important;
       }
       .document-sheet.is-target-report .railway-print-table th,
@@ -976,9 +1017,9 @@ export function openReportPdfPrintView(
     }
     body.pdf-export-mode .wagon-pos-table th,
     body.pdf-export-mode .wagon-pos-table td {
-      padding: 4px 6px !important;
-      font-size: 11px !important;
-      line-height: 1.35 !important;
+      padding: 2px 5px !important;
+      font-size: 10px !important;
+      line-height: 1.2 !important;
       vertical-align: middle !important;
     }
     body.pdf-export-mode .railway-print-table th,

@@ -150,6 +150,12 @@ export interface WagonPositionRow {
   aguardandoPrimeiraPesagem?: number | '';
 }
 
+export interface RoadTipperItem {
+  id: string;
+  name: string; // e.g. 'TOMBADOR 1', 'TOMBADOR 2', ..., 'MOEGA 1', 'MOEGA 2'
+  lastTruckTime: string; // e.g. '14:35'
+}
+
 export interface ShiftReport {
   id: string;
   reportNumber: string; // e.g. "RT-20260722-07x13-A"
@@ -166,6 +172,7 @@ export interface ShiftReport {
   // Status Rodoviário TEG & TEAG
   tegTrucks: RoadTruckStatus;
   teagTrucks: RoadTruckStatus;
+  roadTippers?: RoadTipperItem[];
   tegProduct?: string;
   teagProduct?: string;
   tegTrainProduct?: string;

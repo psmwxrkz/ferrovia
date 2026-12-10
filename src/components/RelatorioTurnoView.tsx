@@ -59,6 +59,7 @@ import {
   getWagonPositionRowTotal,
   getWagonPositionColumnTotals,
 } from '../utils/wagonPositions';
+import { normalizeRoadTippers } from '../utils/roadTippers';
 
 interface RelatorioTurnoViewProps {
   onCreateClick: (targetOpDateKey?: string, targetShiftHorario?: ShiftHorario) => void;
@@ -1031,64 +1032,65 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                       transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
                       style={{ overflow: 'hidden' }}
                     >
-                      <div className="p-3.5 space-y-3.5 bg-slate-100/90 border-t border-slate-300">
-                    {/* Header Banner do Espelho do Relatório Formalizado */}
-                    <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white rounded-lg p-3 px-4 border border-slate-700 shadow-sm flex flex-wrap items-center justify-between gap-3 font-mono">
+                      <div className="p-2.5 space-y-2.5 bg-slate-100/90 border-t border-slate-300">
+                    {/* Header Banner do Espelho do Relatório Formalizado (Compacto) */}
+                    <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white rounded-lg py-1.5 px-3 border border-slate-700 shadow-sm flex flex-wrap items-center justify-between gap-2.5 font-mono">
                       {/* Left: TEG & TEAG Pure White Logos directly on dark background */}
-                      <div className="flex items-center pr-3 border-r border-slate-700/80 shrink-0">
+                      <div className="flex items-center pr-2.5 border-r border-slate-700/80 shrink-0">
                         <img
                           src={`${import.meta.env.BASE_URL}teg-teag-branco.png`}
                           alt="Logos TEG e TEAG"
-                          width={122}
-                          height={44}
-                          className="h-11 w-auto object-contain"
+                          width={88}
+                          height={32}
+                          className="h-7 sm:h-8 w-auto object-contain"
                         />
                       </div>
 
                       {/* Title Center */}
-                      <div className="flex-1 min-w-[200px] text-center flex items-center justify-center">
-                        <h4 className="text-sm sm:text-base font-black tracking-wider uppercase text-white text-center">
+                      <div className="flex-1 min-w-[180px] text-center flex items-center justify-center">
+                        <h4 className="text-xs sm:text-sm font-black tracking-wider uppercase text-white text-center">
                           RELATÓRIO DIÁRIO DE BALANÇA
                         </h4>
                       </div>
 
-                      {/* Right info box */}
-                      <div className="border border-slate-700 bg-slate-900/90 rounded-lg p-2 px-3 text-right text-xs space-y-1 font-mono shrink-0 min-w-[140px]">
-                        <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-0.5">
-                          <span className="text-slate-400 text-[10px] uppercase font-bold">TURNO</span>
-                          <strong className="text-white font-bold">{report.shiftLetter || '—'}</strong>
+                      {/* Right compact info strip */}
+                      <div className="border border-slate-700 bg-slate-900/90 rounded-md py-1 px-2.5 flex items-center gap-3 text-[10px] font-mono shrink-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-slate-400 uppercase font-bold">TURNO</span>
+                          <strong className="text-white font-black">{report.shiftLetter || '—'}</strong>
                         </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-slate-400 text-[10px] uppercase font-bold">DATA</span>
-                          <strong className="text-white font-bold">{formatDateBR(report.date)}</strong>
+                        <span className="text-slate-700">|</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-slate-400 uppercase font-bold">DATA</span>
+                          <strong className="text-white font-black">{formatDateBR(report.date)}</strong>
                         </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-slate-400 text-[10px] uppercase font-bold">HORÁRIO</span>
-                          <strong className="text-white font-bold">{report.shiftHorario}</strong>
+                        <span className="text-slate-700">|</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-slate-400 uppercase font-bold">HORÁRIO</span>
+                          <strong className="text-white font-black">{report.shiftHorario}</strong>
                         </div>
                       </div>
                     </div>
 
-                    {/* POSIÇÃO DE VAGÕES (OPCIONAL) */}
+                    {/* POSIÇÃO DE VAGÕES (COMPACTA) */}
                     {(() => {
                       const posRows = normalizeWagonPositions(
                         report.wagonPositions,
                         report.tegTrainProduct || report.tegProduct || 'SOJA',
                         report.teagTrainProduct || report.teagProduct || 'AÇÚCAR'
                       );
-                      const posTotals = getWagonPositionColumnTotals(posRows);
 
                       return (
-                        <div className="border border-slate-300 rounded bg-white overflow-hidden shadow-xs space-y-2 p-2">
-                          <div className="bg-slate-800 text-white px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] rounded">
-                            <div className="flex items-center gap-2 font-black uppercase">
-                              <Layers className="w-3.5 h-3.5 text-cyan-400" />
+                        <div className="border border-slate-300 rounded bg-white overflow-hidden shadow-xs space-y-1 p-1.5">
+                          <div className="bg-slate-800 text-white px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] rounded">
+                            <div className="flex items-center gap-1.5 font-black uppercase">
+                              <Layers className="w-3 h-3 text-cyan-400" />
                               <span>POSIÇÃO DE VAGÕES</span>
                             </div>
                           </div>
 
                           <div className="overflow-x-auto">
-                            <table className="w-full text-center border-collapse text-xs font-sans border border-slate-300 table-fixed min-w-[640px]">
+                            <table className="w-full text-center border-collapse text-[11px] font-sans border border-slate-300 table-fixed min-w-[640px]">
                               <colgroup>
                                 <col className="w-[22%]" />
                                 <col className="w-[13%]" />
@@ -1099,14 +1101,14 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                                 <col className="w-[10%]" />
                               </colgroup>
                               <thead>
-                                <tr className="bg-slate-800 text-white font-mono text-[10px] uppercase divide-x divide-slate-700">
-                                  <th className="py-1 px-2 font-black text-left">CLIENTES</th>
-                                  <th className="py-1 px-2 font-black text-center">PRODUTO</th>
-                                  <th className="py-1 px-2 font-black text-center">RAMAL 100</th>
-                                  <th className="py-1 px-2 font-black text-center">RAMAL 200</th>
-                                  <th className="py-1 px-2 font-black text-center">RAMAL 300</th>
-                                  <th className="py-1 px-2 font-black text-center">AGUARDANDO 1ª PESAGEM</th>
-                                  <th className="py-1 px-2 font-black text-center bg-slate-900">STATUS</th>
+                                <tr className="bg-slate-800 text-white font-mono text-[9.5px] uppercase divide-x divide-slate-700">
+                                  <th className="py-0.5 px-1.5 font-black text-left">CLIENTES</th>
+                                  <th className="py-0.5 px-1.5 font-black text-center">PRODUTO</th>
+                                  <th className="py-0.5 px-1.5 font-black text-center">RAMAL 100</th>
+                                  <th className="py-0.5 px-1.5 font-black text-center">RAMAL 200</th>
+                                  <th className="py-0.5 px-1.5 font-black text-center">RAMAL 300</th>
+                                  <th className="py-0.5 px-1.5 font-black text-center">AGUARDANDO 1ª PESAGEM</th>
+                                  <th className="py-0.5 px-1.5 font-black text-center bg-slate-900">STATUS</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-200">
@@ -1126,14 +1128,14 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                                   return (
                                     <tr
                                       key={row.id}
-                                      className={`divide-x divide-slate-200 ${rowBg} ${
+                                      className={`divide-x divide-slate-200 leading-tight ${rowBg} ${
                                         isFirstTeag ? 'border-t-2 border-t-slate-400' : ''
                                       }`}
                                     >
-                                      <td className="py-1 px-2 text-left font-mono text-[11px] uppercase">
+                                      <td className="py-0.5 px-1.5 text-left font-mono text-[10.5px] uppercase">
                                         <div className="flex items-center gap-1.5">
                                           <span
-                                            className={`inline-block w-1.5 h-3 rounded-full shrink-0 ${
+                                            className={`inline-block w-1.5 h-2.5 rounded-full shrink-0 ${
                                               isTeg ? 'bg-orange-500' : 'bg-sky-500'
                                             }`}
                                           />
@@ -1148,25 +1150,25 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                                           </span>
                                         </div>
                                       </td>
-                                      <td className="py-1 px-2 font-mono text-[10px] font-extrabold text-slate-700 uppercase">
+                                      <td className="py-0.5 px-1.5 font-mono text-[10px] font-extrabold text-slate-700 uppercase">
                                         {row.isEmptyWagons ? '—' : row.product || '—'}
                                       </td>
-                                      <td className="py-1 px-2 font-mono font-black text-slate-900">
+                                      <td className="py-0.5 px-1.5 font-mono font-black text-slate-900">
                                         {row.ramal100 !== '' && row.ramal100 !== undefined ? row.ramal100 : ''}
                                       </td>
-                                      <td className="py-1 px-2 font-mono font-black text-slate-900">
+                                      <td className="py-0.5 px-1.5 font-mono font-black text-slate-900">
                                         {row.ramal200 !== '' && row.ramal200 !== undefined ? row.ramal200 : ''}
                                       </td>
-                                      <td className="py-1 px-2 font-mono font-black text-slate-900">
+                                      <td className="py-0.5 px-1.5 font-mono font-black text-slate-900">
                                         {row.ramal300 !== '' && row.ramal300 !== undefined ? row.ramal300 : ''}
                                       </td>
-                                      <td className="py-1 px-2 font-mono font-black text-slate-900">
+                                      <td className="py-0.5 px-1.5 font-mono font-black text-slate-900">
                                         {row.aguardandoPrimeiraPesagem !== '' &&
                                         row.aguardandoPrimeiraPesagem !== undefined
                                           ? row.aguardandoPrimeiraPesagem
                                           : ''}
                                       </td>
-                                      <td className="py-1 px-2 font-mono font-black bg-slate-100/80">
+                                      <td className="py-0.5 px-1.5 font-mono font-black bg-slate-100/80">
                                         <span className={rowTotal > 0 ? 'text-slate-950' : 'text-slate-400'}>
                                           {rowTotal}
                                         </span>
@@ -1560,6 +1562,52 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                           </table>
                         </div>
                       </div>
+
+                      {/* TOMBADORES / MOEGAS — ÚLTIMO CAMINHÃO NA BOCA DE DESCARGA */}
+                      {(() => {
+                        const tippers = normalizeRoadTippers(report.roadTippers);
+                        return (
+                          <div className="border border-slate-300 rounded overflow-hidden">
+                            <div className="bg-slate-800 text-white px-2.5 py-1 font-mono text-[10px] font-black uppercase flex items-center gap-1.5">
+                              <Clock className="w-3 h-3 text-slate-300 shrink-0" />
+                              <span>ÚLTIMO CAMINHÃO NA BOCA DE DESCARGA — TOMBADORES / MOEGAS</span>
+                            </div>
+                            <div className="overflow-x-auto bg-white">
+                              <table className="w-full text-center border-collapse font-mono text-[11px] table-fixed min-w-[600px]">
+                                <thead>
+                                  <tr className="bg-slate-100 text-slate-800 text-[9.5px] uppercase border-b border-slate-300 divide-x divide-slate-200">
+                                    <th className="py-0.5 px-1.5 font-black text-slate-200 bg-slate-700 w-[68px]">
+                                      LOCAL
+                                    </th>
+                                    {tippers.map((tipper) => (
+                                      <th key={tipper.id} className="py-0.5 px-1 font-black truncate">
+                                        {tipper.name}
+                                      </th>
+                                    ))}
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  <tr className="divide-x divide-slate-200 bg-white">
+                                    <td className="py-1 px-1.5 font-black text-[10px] text-slate-700 bg-slate-100/90 uppercase">
+                                      HORA:
+                                    </td>
+                                    {tippers.map((tipper) => (
+                                      <td
+                                        key={tipper.id}
+                                        className={`py-1 px-1 font-mono font-black text-[11px] ${
+                                          tipper.lastTruckTime ? 'text-slate-900' : 'text-slate-400'
+                                        }`}
+                                      >
+                                        {tipper.lastTruckTime || '—'}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* Occurrences / Notes Section inside expanded body */}

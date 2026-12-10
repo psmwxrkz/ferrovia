@@ -4,6 +4,7 @@ import {
   ShiftReport,
   TrainForecast,
   WagonPositionRow,
+  RoadTipperItem,
   RailwayShiftTrainItem,
   TrainAcceptanceLot,
   Locomotive,
@@ -15,6 +16,7 @@ import {
   getWagonPositionRowTotal,
   getWagonPositionColumnTotals,
 } from './wagonPositions';
+import { normalizeRoadTippers } from './roadTippers';
 import type { CnpjOriginItem } from './cnpjDataSource';
 import type { ShiftEmailConfig } from './shiftReportEmail';
 import type { AppUserProfile, UserDepartment } from '../types';
@@ -214,6 +216,7 @@ export const serializeShiftReportForRtdb = (report: ShiftReport) => {
       ...teagTrucks,
       total: teagTotal,
     },
+    roadTippers: normalizeRoadTippers(report.roadTippers),
     tegProduct: report.tegProduct || 'SOJA',
     teagProduct: report.teagProduct || 'AÇÚCAR',
     tegTrainProduct: report.tegTrainProduct || report.tegProduct || 'SOJA',
@@ -257,6 +260,16 @@ export const deserializeShiftReportFromDb = (raw: Record<string, unknown>): Shif
         }))
       : undefined;
 
+  const rawTippers = toArrayFromRtdb<Record<string, unknown>>(raw.roadTippers);
+  const roadTippers: RoadTipperItem[] | undefined =
+    rawTippers.length > 0
+      ? rawTippers.map((item, idx) => ({
+          id: String(item.id || `tipper-${idx + 1}`),
+          name: String(item.name || '').trim().toUpperCase(),
+          lastTruckTime: String(item.lastTruckTime || '').trim(),
+        })).filter((item) => item.name.length > 0)
+      : undefined;
+
   const rawTeg = (raw.tegTrucks || {}) as Record<string, unknown>;
   const rawTeag = (raw.teagTrucks || {}) as Record<string, unknown>;
 
@@ -295,6 +308,7 @@ export const deserializeShiftReportFromDb = (raw: Record<string, unknown>): Shif
       externalYard: Number(rawTeag.externalYard ?? 0),
       inTerminal: Number(rawTeag.inTerminal ?? 0),
     },
+    roadTippers,
     tegProduct: typeof raw.tegProduct === 'string' ? raw.tegProduct : undefined,
     teagProduct: typeof raw.teagProduct === 'string' ? raw.teagProduct : undefined,
     tegTrainProduct: typeof raw.tegTrainProduct === 'string' ? raw.tegTrainProduct : undefined,
