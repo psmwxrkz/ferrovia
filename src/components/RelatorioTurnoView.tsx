@@ -1510,15 +1510,15 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                       </div>
 
                       <div className="space-y-3">
-                        {/* TEG TRUCKS TABLE */}
-                        <div className="border border-emerald-300 rounded overflow-hidden">
-                          <div className="bg-emerald-800 text-white px-2.5 py-1 font-mono text-[10px] font-black uppercase flex justify-between">
+                        {/* TEG TRUCKS TABLE (LARANJA) */}
+                        <div className="border border-orange-300 rounded overflow-hidden">
+                          <div className="bg-orange-600 text-white px-2.5 py-1 font-mono text-[10px] font-black uppercase flex justify-between">
                             <span>CAMINHÕES TEG</span>
                             <span>PRODUTO: {report.tegProduct || 'SOJA'}</span>
                           </div>
                           <table className="w-full text-center border-collapse text-xs table-fixed">
                             <thead>
-                              <tr className="bg-emerald-100/70 text-emerald-950 font-mono text-[10px] uppercase border-b border-emerald-200 divide-x divide-emerald-200">
+                              <tr className="bg-orange-100/70 text-orange-950 font-mono text-[10px] uppercase border-b border-orange-200 divide-x divide-orange-200">
                                 <th className="p-1 font-bold w-1/4">Aguardando no EcoPátio</th>
                                 <th className="p-1 font-bold w-1/4">Liberados no EcoPátio</th>
                                 <th className="p-1 font-bold w-1/4">No Pátio Externo</th>
@@ -1526,17 +1526,17 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                               </tr>
                             </thead>
                             <tbody>
-                              <tr className="divide-x divide-emerald-200 bg-white font-mono font-black text-xs text-slate-900">
-                                <td className="p-1.5 bg-amber-50/40 text-amber-900">{tegWaiting}</td>
-                                <td className="p-1.5 bg-emerald-50/40 text-emerald-900">{tegReleased}</td>
-                                <td className="p-1.5 bg-sky-50/40 text-sky-900">{tegExternal}</td>
-                                <td className="p-1.5 bg-purple-50/40 text-purple-900">{tegInTerminal}</td>
+                              <tr className="divide-x divide-slate-200 bg-white font-mono font-black text-xs text-slate-900">
+                                <td className="p-1.5 bg-slate-50 text-slate-900">{tegWaiting}</td>
+                                <td className="p-1.5 bg-slate-200/70 text-slate-900">{tegReleased}</td>
+                                <td className="p-1.5 bg-slate-50 text-slate-900">{tegExternal}</td>
+                                <td className="p-1.5 bg-slate-200/70 text-slate-900">{tegInTerminal}</td>
                               </tr>
                             </tbody>
                           </table>
                         </div>
 
-                        {/* TEAG TRUCKS TABLE */}
+                        {/* TEAG TRUCKS TABLE (AZUL) */}
                         <div className="border border-sky-300 rounded overflow-hidden">
                           <div className="bg-sky-800 text-white px-2.5 py-1 font-mono text-[10px] font-black uppercase flex justify-between">
                             <span>CAMINHÕES TEAG</span>
@@ -1552,11 +1552,11 @@ export const RelatorioTurnoView: React.FC<RelatorioTurnoViewProps> = ({
                               </tr>
                             </thead>
                             <tbody>
-                              <tr className="divide-x divide-sky-200 bg-white font-mono font-black text-xs text-slate-900">
-                                <td className="p-1.5 bg-amber-50/40 text-amber-900">{teagWaiting}</td>
-                                <td className="p-1.5 bg-emerald-50/40 text-emerald-900">{teagReleased}</td>
-                                <td className="p-1.5 bg-sky-50/40 text-sky-900">{teagExternal}</td>
-                                <td className="p-1.5 bg-purple-50/40 text-purple-900">{teagInTerminal}</td>
+                              <tr className="divide-x divide-slate-200 bg-white font-mono font-black text-xs text-slate-900">
+                                <td className="p-1.5 bg-slate-50 text-slate-900">{teagWaiting}</td>
+                                <td className="p-1.5 bg-slate-200/70 text-slate-900">{teagReleased}</td>
+                                <td className="p-1.5 bg-slate-50 text-slate-900">{teagExternal}</td>
+                                <td className="p-1.5 bg-slate-200/70 text-slate-900">{teagInTerminal}</td>
                               </tr>
                             </tbody>
                           </table>

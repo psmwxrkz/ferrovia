@@ -3215,41 +3215,41 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    <tr className="divide-x divide-orange-200 bg-white">
-                      <td className="p-1.5 text-center bg-orange-50/20">
+                    <tr className="divide-x divide-slate-200 bg-white">
+                      <td className="p-1.5 text-center bg-slate-50">
                         <input
                           type="number"
                           min="0"
                           value={tegTrucks.ecopatioWaiting}
                           onChange={(e) => setTegTrucks({ ...tegTrucks, ecopatioWaiting: Number(e.target.value) })}
-                          className="w-full text-center bg-white border border-[#ffb86a] font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-500"
+                          className="w-full text-center bg-white border border-slate-300 font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-500"
                         />
                       </td>
-                      <td className="p-1.5 text-center bg-orange-50/30">
+                      <td className="p-1.5 text-center bg-slate-200/70">
                         <input
                           type="number"
                           min="0"
                           value={tegTrucks.ecopatioReleased}
                           onChange={(e) => setTegTrucks({ ...tegTrucks, ecopatioReleased: Number(e.target.value) })}
-                          className="w-full text-center bg-white border border-[#ffb86a] font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-500"
+                          className="w-full text-center bg-white border border-slate-300 font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-500"
                         />
                       </td>
-                      <td className="p-1.5 text-center bg-orange-50/20">
+                      <td className="p-1.5 text-center bg-slate-50">
                         <input
                           type="number"
                           min="0"
                           value={tegTrucks.externalYard}
                           onChange={(e) => setTegTrucks({ ...tegTrucks, externalYard: Number(e.target.value) })}
-                          className="w-full text-center bg-white border border-[#ffb86a] font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-500"
+                          className="w-full text-center bg-white border border-slate-300 font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-500"
                         />
                       </td>
-                      <td className="p-1.5 text-center bg-orange-50/30">
+                      <td className="p-1.5 text-center bg-slate-200/70">
                         <input
                           type="number"
                           min="0"
                           value={tegTrucks.inTerminal}
                           onChange={(e) => setTegTrucks({ ...tegTrucks, inTerminal: Number(e.target.value) })}
-                          className="w-full text-center bg-white border border-[#ffb86a] font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-500"
+                          className="w-full text-center bg-white border border-slate-300 font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-500"
                         />
                       </td>
                     </tr>
@@ -3284,41 +3284,41 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    <tr className="divide-x divide-sky-200 bg-white">
-                      <td className="p-1.5 text-center bg-sky-50/20">
+                    <tr className="divide-x divide-slate-200 bg-white">
+                      <td className="p-1.5 text-center bg-slate-50">
                         <input
                           type="number"
                           min="0"
                           value={teagTrucks.ecopatioWaiting}
                           onChange={(e) => setTeagTrucks({ ...teagTrucks, ecopatioWaiting: Number(e.target.value) })}
-                          className="w-full text-center bg-white border border-[#3088ff] font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
+                          className="w-full text-center bg-white border border-slate-300 font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
                         />
                       </td>
-                      <td className="p-1.5 text-center bg-sky-50/30">
+                      <td className="p-1.5 text-center bg-slate-200/70">
                         <input
                           type="number"
                           min="0"
                           value={teagTrucks.ecopatioReleased}
                           onChange={(e) => setTeagTrucks({ ...teagTrucks, ecopatioReleased: Number(e.target.value) })}
-                          className="w-full text-center bg-white border border-[#3088ff] font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
+                          className="w-full text-center bg-white border border-slate-300 font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
                         />
                       </td>
-                      <td className="p-1.5 text-center bg-sky-50/20">
+                      <td className="p-1.5 text-center bg-slate-50">
                         <input
                           type="number"
                           min="0"
                           value={teagTrucks.externalYard}
                           onChange={(e) => setTeagTrucks({ ...teagTrucks, externalYard: Number(e.target.value) })}
-                          className="w-full text-center bg-white border border-[#3088ff] font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
+                          className="w-full text-center bg-white border border-slate-300 font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
                         />
                       </td>
-                      <td className="p-1.5 text-center bg-sky-50/30">
+                      <td className="p-1.5 text-center bg-slate-200/70">
                         <input
                           type="number"
                           min="0"
                           value={teagTrucks.inTerminal}
                           onChange={(e) => setTeagTrucks({ ...teagTrucks, inTerminal: Number(e.target.value) })}
-                          className="w-full text-center bg-white border border-[#3088ff] font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
+                          className="w-full text-center bg-white border border-slate-300 font-mono font-black text-slate-900 px-2 py-1 rounded text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
                         />
                       </td>
                     </tr>

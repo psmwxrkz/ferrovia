@@ -66,7 +66,7 @@ function renderSingleReportHtml(
 
   return `
     <!-- Document Sheet for Report ID ${escapeHtml(report.id)} -->
-    <div id="report-sheet-${escapeHtml(report.id)}" class="document-sheet page-container w-full max-w-[1100px] mx-auto bg-white rounded-xl shadow-lg border border-slate-300 p-4 sm:p-5 space-y-2.5 ${
+    <div id="report-sheet-${escapeHtml(report.id)}" class="document-sheet page-container w-full max-w-[1100px] mx-auto bg-white rounded-xl shadow-xl border-4 border-black p-4 sm:p-5 space-y-2.5 ${
     isTarget ? 'is-target-report' : ''
   }">
       
@@ -81,7 +81,6 @@ function renderSingleReportHtml(
                 }
                 <span>RELATÓRIO (${pageIndex + 1}/${totalPages})</span>
               </span>
-              <span class="px-2 py-0.5 bg-slate-100 border border-slate-300 rounded text-slate-700 font-extrabold">TURNO ${escapeHtml(report.shiftLetter)} - ${escapeHtml(report.shiftHorario)}</span>
             </div>`
           : ''
       }
@@ -338,33 +337,33 @@ function renderSingleReportHtml(
         </div>
 
         <div class="grid grid-cols-2 gap-3">
-          <!-- TEG -->
-          <div class="border border-emerald-400 rounded bg-white">
-            <div class="bg-emerald-800 text-white px-3 py-1.5 font-mono text-xs sm:text-sm font-black uppercase flex justify-between leading-normal rounded-t">
+          <!-- TEG (LARANJA) -->
+          <div class="border border-orange-400 rounded bg-white">
+            <div class="bg-orange-600 text-white px-3 py-1.5 font-mono text-xs sm:text-sm font-black uppercase flex justify-between leading-normal rounded-t">
               <span>CAMINHÕES TEG</span>
               <span>PRODUTO: ${report.tegProduct || 'SOJA'}</span>
             </div>
             <table style="width:100%; text-align:center;" class="w-full text-center border-collapse text-xs sm:text-sm">
               <thead>
-                <tr class="bg-emerald-100 text-emerald-950 font-mono text-[11px] uppercase border-b border-emerald-200">
-                  <th class="p-1.5 border-r border-emerald-200">Aguardando EcoPátio</th>
-                  <th class="p-1.5 border-r border-emerald-200">Liberados EcoPátio</th>
-                  <th class="p-1.5 border-r border-emerald-200">No Pátio Externo</th>
+                <tr class="bg-orange-100 text-orange-950 font-mono text-[11px] uppercase border-b border-orange-200">
+                  <th class="p-1.5 border-r border-orange-200">Aguardando EcoPátio</th>
+                  <th class="p-1.5 border-r border-orange-200">Liberados EcoPátio</th>
+                  <th class="p-1.5 border-r border-orange-200">No Pátio Externo</th>
                   <th class="p-1.5">No Terminal</th>
                 </tr>
               </thead>
               <tbody>
-                <tr class="font-mono font-black text-xs sm:text-sm text-slate-900 border-t border-emerald-200">
-                  <td class="p-1.5 bg-amber-50 text-amber-900 border-r border-emerald-200">${tegWaiting}</td>
-                  <td class="p-1.5 bg-emerald-50 text-emerald-900 border-r border-emerald-200">${tegReleased}</td>
-                  <td class="p-1.5 bg-sky-50 text-sky-900 border-r border-emerald-200">${tegExternal}</td>
-                  <td class="p-1.5 bg-purple-50 text-purple-900">${tegInTerminal}</td>
+                <tr class="font-mono font-black text-xs sm:text-sm text-slate-900 border-t border-slate-200">
+                  <td class="p-1.5 bg-slate-50 text-slate-900 border-r border-slate-200">${tegWaiting}</td>
+                  <td class="p-1.5 bg-slate-200 text-slate-900 border-r border-slate-200">${tegReleased}</td>
+                  <td class="p-1.5 bg-slate-50 text-slate-900 border-r border-slate-200">${tegExternal}</td>
+                  <td class="p-1.5 bg-slate-200 text-slate-900">${tegInTerminal}</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <!-- TEAG -->
+          <!-- TEAG (AZUL) -->
           <div class="border border-sky-400 rounded bg-white">
             <div class="bg-sky-800 text-white px-3 py-1.5 font-mono text-xs sm:text-sm font-black uppercase flex justify-between leading-normal rounded-t">
               <span>CAMINHÕES TEAG</span>
@@ -380,11 +379,11 @@ function renderSingleReportHtml(
                 </tr>
               </thead>
               <tbody>
-                <tr class="font-mono font-black text-xs sm:text-sm text-slate-900 border-t border-sky-200">
-                  <td class="p-1.5 bg-amber-50 text-amber-900 border-r border-sky-200">${teagWaiting}</td>
-                  <td class="p-1.5 bg-emerald-50 text-emerald-900 border-r border-sky-200">${teagReleased}</td>
-                  <td class="p-1.5 bg-sky-50 text-sky-900 border-r border-sky-200">${teagExternal}</td>
-                  <td class="p-1.5 bg-purple-50 text-purple-900">${teagInTerminal}</td>
+                <tr class="font-mono font-black text-xs sm:text-sm text-slate-900 border-t border-slate-200">
+                  <td class="p-1.5 bg-slate-50 text-slate-900 border-r border-slate-200">${teagWaiting}</td>
+                  <td class="p-1.5 bg-slate-200 text-slate-900 border-r border-slate-200">${teagReleased}</td>
+                  <td class="p-1.5 bg-slate-50 text-slate-900 border-r border-slate-200">${teagExternal}</td>
+                  <td class="p-1.5 bg-slate-200 text-slate-900">${teagInTerminal}</td>
                 </tr>
               </tbody>
             </table>
