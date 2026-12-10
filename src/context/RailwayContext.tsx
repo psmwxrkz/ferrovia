@@ -28,6 +28,7 @@ import {
   getOperationalDayKey,
   getCurrentOperationalDayKey,
   parseBrOrIsoDate,
+  compareShiftReportsChronologically,
 } from '../utils/operationalDay';
 import { isTrainComparativoOk } from '../utils/wagonAnalysis';
 import { buildAcceptanceLotsFromTrain, normalizeAcceptanceProduct } from '../utils/acceptanceLotsBuilder';
@@ -1140,10 +1141,36 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           antecipacaoSetAt: resolvedAntecipacaoSetAt,
         });
 
+        // Preserva o shiftReportId do relatório de origem (nunca sobrescrever o dono original por um rascunho posterior)
+        const existingOriginReport = existing.shiftReportId
+          ? shiftReports.find((r) => r.id === existing.shiftReportId)
+          : undefined;
+        let preservedShiftReportId = existingOriginReport?.id;
+        if (!preservedShiftReportId) {
+          const earliestReportWithTrain = [...shiftReports]
+            .filter((r) => r.id !== reportId)
+            .sort(compareShiftReportsChronologically)
+            .find((r) =>
+              (r.railwayItems || []).some((ri) => {
+                const riCleanId = (ri.id || '').replace(/^item-(ant|dis)-/, '');
+                const riCode = (ri.trainCode || '').trim().toUpperCase();
+                const riOrig = (ri.originalTrainCode || '').trim().toUpperCase();
+                const exCode = existing.trainCode.trim().toUpperCase();
+                return (
+                  (ri.trainId && ri.trainId === existing.id) ||
+                  (riCleanId && riCleanId === existing.id) ||
+                  (riCode && riCode === exCode) ||
+                  (riOrig && riOrig === exCode)
+                );
+              })
+            );
+          preservedShiftReportId = earliestReportWithTrain?.id || existing.shiftReportId || reportId;
+        }
+
         newTrainsToUpsert.push({
           ...existing,
           trainCode: trainCode,
-          shiftReportId: reportId,
+          shiftReportId: preservedShiftReportId,
           terminalUnit: item.terminalUnit || existing.terminalUnit,
           terminalId: item.terminalUnit === 'TEAG' ? 'term-teag' : 'term-teg',
           terminalName: item.terminalUnit === 'TEAG' ? 'Terminal TEAG' : 'Terminal TEG',
@@ -1373,7 +1400,96 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return;
     }
 
-    // 1. Identifica todos os trens vinculados ao relatório excluído (cards do Gestão Ferroviária e aceites)
+    // Identifica relatórios anteriores (mais antigos que o excluído) para proteger todos os trens
+    // que já haviam sido iniciados antes deste relatório.
+    const sortedRemaining = [...remainingReports].sort(compareShiftReportsChronologically);
+    const earlierRemainingReports = sortedRemaining.filter(
+      (rep) => compareShiftReportsChronologically(rep, target) < 0
+    );
+    const remainingReportIds = new Set<string>(remainingReports.map((r) => r.id));
+
+    const priorReportTrainIds = new Set<string>();
+    const priorReportTrainCodes = new Set<string>();
+    const priorAcceptedCodes = new Set<string>();
+    const earliestPriorReportById = new Map<string, string>();
+    const earliestPriorReportByCode = new Map<string, string>();
+
+    earlierRemainingReports.forEach((rep) => {
+      (rep.railwayItems || []).forEach((item) => {
+        const cleanTrainId = (item.trainId || '').trim();
+        const cleanItemId = (item.id || '').trim().replace(/^item-(ant|dis)-/, '');
+        const codeUpper = (item.trainCode || '').trim().toUpperCase();
+        const origUpper = (item.originalTrainCode || '').trim().toUpperCase();
+
+        if (cleanTrainId) {
+          priorReportTrainIds.add(cleanTrainId);
+          if (!earliestPriorReportById.has(cleanTrainId)) earliestPriorReportById.set(cleanTrainId, rep.id);
+        }
+        if (cleanItemId) {
+          priorReportTrainIds.add(cleanItemId);
+          if (!earliestPriorReportById.has(cleanItemId)) earliestPriorReportById.set(cleanItemId, rep.id);
+        }
+        if (codeUpper) {
+          priorReportTrainCodes.add(codeUpper);
+          if (!earliestPriorReportByCode.has(codeUpper)) earliestPriorReportByCode.set(codeUpper, rep.id);
+        }
+        if (origUpper) {
+          priorReportTrainCodes.add(origUpper);
+          if (!earliestPriorReportByCode.has(origUpper)) earliestPriorReportByCode.set(origUpper, rep.id);
+        }
+        if (item.docStatus === 'ACEITE') {
+          if (codeUpper) priorAcceptedCodes.add(codeUpper);
+          if (origUpper) priorAcceptedCodes.add(origUpper);
+        }
+      });
+
+      (rep.acceptanceLots || []).forEach((lot) => {
+        const c = (lot.trainCode || '').trim().toUpperCase();
+        if (c) {
+          priorReportTrainCodes.add(c);
+          priorAcceptedCodes.add(c);
+          if (!earliestPriorReportByCode.has(c)) earliestPriorReportByCode.set(c, rep.id);
+        }
+      });
+    });
+
+    const isOwnedByOtherOrEarlierReport = (
+      trainId?: string,
+      itemId?: string,
+      trainCode?: string,
+      origCode?: string,
+      trainObj?: TrainForecast
+    ): boolean => {
+      if (
+        trainObj?.shiftReportId &&
+        trainObj.shiftReportId !== reportId &&
+        remainingReportIds.has(trainObj.shiftReportId)
+      ) {
+        return true;
+      }
+      const cleanTId = (trainId || trainObj?.id || '').trim();
+      const cleanIId = (itemId || '').trim().replace(/^item-(ant|dis)-/, '');
+      const codeUpper = (trainCode || trainObj?.trainCode || '').trim().toUpperCase();
+      const origUpper = (origCode || '').trim().toUpperCase();
+
+      if (cleanTId && priorReportTrainIds.has(cleanTId)) return true;
+      if (cleanIId && priorReportTrainIds.has(cleanIId)) return true;
+      if (codeUpper && priorReportTrainCodes.has(codeUpper)) return true;
+      if (origUpper && priorReportTrainCodes.has(origUpper)) return true;
+      return false;
+    };
+
+    const resolveFallbackPriorReportId = (t: TrainForecast): string | undefined => {
+      if (t.id && earliestPriorReportById.has(t.id)) return earliestPriorReportById.get(t.id);
+      const codeUpper = (t.trainCode || '').trim().toUpperCase();
+      if (codeUpper && earliestPriorReportByCode.has(codeUpper)) {
+        return earliestPriorReportByCode.get(codeUpper);
+      }
+      return undefined;
+    };
+
+    // 1. Identifica APENAS os trens efetivamente iniciados pelo relatório excluído
+    //    (preservando cards S/DOC, ANTECIPAÇÃO e ACEITE originados em relatórios anteriores).
     const targetTrainIds = new Set<string>();
     const targetTrainCodes = new Set<string>();
     const targetAcceptedCodes = new Set<string>();
@@ -1393,6 +1509,9 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     allTrains.forEach((t) => {
       if (t.archivedFromDeletedReport) return;
       if (t.shiftReportId === reportId) {
+        if (isOwnedByOtherOrEarlierReport(t.id, undefined, t.trainCode, undefined, t)) {
+          return;
+        }
         registerId(t.id);
         registerCode(t.trainCode);
         if (
@@ -1402,25 +1521,45 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           Boolean(t.acceptanceTime?.trim())
         ) {
           const c = (t.trainCode || '').trim().toUpperCase();
-          if (c) targetAcceptedCodes.add(c);
+          if (c && !priorAcceptedCodes.has(c)) targetAcceptedCodes.add(c);
         }
       }
     });
 
     (target.railwayItems || []).forEach((item) => {
+      const codeUpper = (item.trainCode || '').trim().toUpperCase();
+      const origUpper = (item.originalTrainCode || '').trim().toUpperCase();
+      const matchedTrain = allTrains.find(
+        (t) =>
+          !t.archivedFromDeletedReport &&
+          ((item.trainId && t.id === item.trainId) ||
+            (codeUpper && t.trainCode.trim().toUpperCase() === codeUpper) ||
+            (origUpper && t.trainCode.trim().toUpperCase() === origUpper))
+      );
+
+      if (
+        isOwnedByOtherOrEarlierReport(
+          item.trainId,
+          item.id,
+          item.trainCode,
+          item.originalTrainCode,
+          matchedTrain
+        )
+      ) {
+        return;
+      }
+
       registerId(item.trainId);
       registerId(item.id);
       registerCode(item.trainCode);
       registerCode(item.originalTrainCode);
       if (item.docStatus === 'ACEITE') {
-        const c = (item.trainCode || '').trim().toUpperCase();
-        const orig = (item.originalTrainCode || '').trim().toUpperCase();
-        if (c) targetAcceptedCodes.add(c);
-        if (orig) targetAcceptedCodes.add(orig);
+        if (codeUpper && !priorAcceptedCodes.has(codeUpper)) targetAcceptedCodes.add(codeUpper);
+        if (origUpper && !priorAcceptedCodes.has(origUpper)) targetAcceptedCodes.add(origUpper);
       }
     });
 
-    // Lotes de aceite presentes no relatório excluído que não pertencem aos railwayItems de outros relatórios restantes
+    // Lotes de aceite iniciados exclusivamente neste relatório excluído
     const codesInOtherReportsRailwayItems = new Set<string>();
     remainingReports.forEach((rep) => {
       (rep.railwayItems || []).forEach((item) => {
@@ -1434,6 +1573,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     (target.acceptanceLots || []).forEach((lot) => {
       const c = (lot.trainCode || '').trim().toUpperCase();
       if (!c) return;
+      if (priorReportTrainCodes.has(c) || priorAcceptedCodes.has(c)) return;
       if (targetTrainCodes.has(c) || !codesInOtherReportsRailwayItems.has(c)) {
         targetTrainCodes.add(c);
         targetAcceptedCodes.add(c);
@@ -1442,6 +1582,9 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const matchesTargetTrain = (t: TrainForecast): boolean => {
       if (t.archivedFromDeletedReport) return false;
+      if (isOwnedByOtherOrEarlierReport(t.id, undefined, t.trainCode, undefined, t)) {
+        return false;
+      }
       if (t.shiftReportId === reportId) return true;
       if (targetTrainIds.has(t.id)) return true;
       const codeUpper = (t.trainCode || '').trim().toUpperCase();
@@ -1460,13 +1603,13 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
           Boolean(t.acceptanceTime?.trim())
         ) {
           const c = (t.trainCode || '').trim().toUpperCase();
-          if (c) targetAcceptedCodes.add(c);
+          if (c && !priorAcceptedCodes.has(c)) targetAcceptedCodes.add(c);
         }
       }
     });
 
-    // 2. Remove os cards da Gestão Ferroviária; preserva no Consolidado de Comparativos
-    //    apenas os trens que já possuem vagões com saída, pesagem, anomalia/quebra ou conclusão.
+    // 2. Remove os cards da Gestão Ferroviária apenas dos trens iniciados pelo relatório excluído;
+    //    preserva no Consolidado de Comparativos os que já possuem saída, pesagem, anomalia/quebra ou conclusão.
     const nowIso = new Date().toISOString();
     let archivedCount = 0;
     let removedCount = 0;
@@ -1474,7 +1617,14 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const nextTrains: TrainForecast[] = [];
     allTrains.forEach((t) => {
       if (!matchesTargetTrain(t)) {
-        nextTrains.push(t);
+        // Caso o trem preservado estivesse com shiftReportId apontando para o rascunho excluído,
+        // restaura automaticamente o vínculo com o relatório anterior de origem.
+        if (!t.archivedFromDeletedReport && t.shiftReportId === reportId) {
+          const priorId = resolveFallbackPriorReportId(t);
+          nextTrains.push(priorId ? { ...t, shiftReportId: priorId } : { ...t, shiftReportId: undefined });
+        } else {
+          nextTrains.push(t);
+        }
         return;
       }
 
@@ -1491,10 +1641,14 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     });
 
-    // 3. Remove aceites e referências dos trens excluídos dos relatórios restantes
-    //    para que sumam de Detalhamento de Aceite, Extrair Aceites do Ciclo e Consolidado de Aceites.
+    // 3. Remove aceites e referências apenas dos trens efetivamente excluídos nos relatórios restantes
+    //    (ex.: relatórios posteriores que haviam herdado um trem iniciado no relatório antigo excluído).
     const allRemovedCodes = Array.from(targetTrainCodes);
     const nextReports = remainingReports.map((rep) => {
+      if (allRemovedCodes.length === 0 && targetTrainIds.size === 0 && targetAcceptedCodes.size === 0) {
+        return rep;
+      }
+
       const cleanedLots = (rep.acceptanceLots || []).filter((lot) => {
         const c = (lot.trainCode || '').trim().toUpperCase();
         return !c || !targetAcceptedCodes.has(c);
@@ -1555,8 +1709,10 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
     showToast(
       archivedCount > 0
-        ? `Relatório excluído. Cards e aceites removidos; ${archivedCount} comparativo(s) com registros preservado(s) no Consolidado de Comparativos.`
-        : 'Relatório excluído junto aos cards da Gestão Ferroviária e detalhamentos de aceite vinculados.',
+        ? `Relatório excluído. Cards e aceites deste relatório removidos; ${archivedCount} comparativo(s) com registros preservado(s) no Consolidado de Comparativos.`
+        : removedCount > 0
+        ? 'Relatório excluído junto aos cards da Gestão Ferroviária iniciados nele.'
+        : 'Relatório excluído. Os cards de trens iniciados em relatórios anteriores foram mantidos na Gestão Ferroviária.',
       'info'
     );
   };
@@ -2340,6 +2496,16 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const codeUpper = cacoData.trainCode.trim().toUpperCase();
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
 
+    const prevReports = latestStateRef.current.shiftReports;
+    const openReportsForCaco = (prevReports || [])
+      .filter((r) => !r.isFinalized)
+      .sort((a, b) => {
+        const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return tB - tA;
+      });
+    const currentOpenIdForCaco = openReportsForCaco.length > 0 ? openReportsForCaco[0].id : undefined;
+
     const newCacoTrain: TrainForecast = {
       id: `caco-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       trainCode: codeUpper,
@@ -2357,6 +2523,7 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       acceptanceDate: cacoData.acceptanceDate,
       docStatus: 'OK_DOCUMENTACAO',
       shiftDocStatus: 'ACEITE',
+      shiftReportId: currentOpenIdForCaco,
       listStatus: 'OK_LISTAGEM',
       trainStatus: 'EM_DESCARGA',
       comparativoStatus: 'NÃO REALIZADA',
@@ -2395,20 +2562,11 @@ export const RailwayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const nextTrains = [newCacoTrain, ...latestStateRef.current.trains];
 
     // 2. Compute nextReports synchronously (update open shift report if any)
-    const prevReports = latestStateRef.current.shiftReports;
     let nextReports = prevReports;
 
-    if (prevReports && prevReports.length > 0) {
-      const openReports = prevReports
-        .filter((r) => !r.isFinalized)
-        .sort((a, b) => {
-          const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-          const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-          return tB - tA;
-        });
-
-      if (openReports.length > 0) {
-        const currentOpenId = openReports[0].id;
+    if (currentOpenIdForCaco) {
+      const currentOpenId = currentOpenIdForCaco;
+      if (currentOpenId) {
         nextReports = prevReports.map((report) => {
           if (report.id !== currentOpenId) return report;
 

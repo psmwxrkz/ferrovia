@@ -5,6 +5,33 @@ import { buildAcceptanceLotsFromTrain } from './acceptanceLotsBuilder';
 export const SHIFT_SEQUENCE: ShiftHorario[] = ['07x13', '13x19', '19x01', '01x07'];
 
 /**
+ * Ordena relatórios de turno cronologicamente pelo Dia Operacional (07:00-07:00),
+ * sequência de turno (07x13 -> 13x19 -> 19x01 -> 01x07), finalização e data de criação.
+ */
+export const compareShiftReportsChronologically = (
+  a: Pick<ShiftReport, 'date' | 'shiftHorario' | 'isFinalized' | 'createdAt'>,
+  b: Pick<ShiftReport, 'date' | 'shiftHorario' | 'isFinalized' | 'createdAt'>
+): number => {
+  const opDayA = parseBrOrIsoDate(getOperationalDayKey(a.date, a.shiftHorario)).getTime();
+  const opDayB = parseBrOrIsoDate(getOperationalDayKey(b.date, b.shiftHorario)).getTime();
+  if (opDayA !== opDayB) return opDayA - opDayB;
+
+  const rawShiftA = SHIFT_SEQUENCE.indexOf(a.shiftHorario);
+  const rawShiftB = SHIFT_SEQUENCE.indexOf(b.shiftHorario);
+  const shiftA = rawShiftA === -1 ? SHIFT_SEQUENCE.length : rawShiftA;
+  const shiftB = rawShiftB === -1 ? SHIFT_SEQUENCE.length : rawShiftB;
+  if (shiftA !== shiftB) return shiftA - shiftB;
+
+  if (Boolean(a.isFinalized) !== Boolean(b.isFinalized)) {
+    return a.isFinalized ? -1 : 1;
+  }
+
+  const createdA = a.createdAt ? parseBrOrIsoDate(a.createdAt).getTime() : 0;
+  const createdB = b.createdAt ? parseBrOrIsoDate(b.createdAt).getTime() : 0;
+  return createdA - createdB;
+};
+
+/**
  * Returns the next shift in sequence and whether a new operational day starts
  */
 export const getNextShiftHorario = (current: ShiftHorario): { nextShift: ShiftHorario; isNewDay: boolean } => {

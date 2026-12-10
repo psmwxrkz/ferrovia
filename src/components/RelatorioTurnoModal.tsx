@@ -47,7 +47,12 @@ import {
   normalizeDockingTimeInput,
   formatDateTimeBR,
 } from '../utils/formatters';
-import { getAccumulatedDataForNewReport, ensureDateBR, getOperationalDayKey } from '../utils/operationalDay';
+import {
+  getAccumulatedDataForNewReport,
+  ensureDateBR,
+  getOperationalDayKey,
+  compareShiftReportsChronologically,
+} from '../utils/operationalDay';
 import { isTrainComparativoOk } from '../utils/wagonAnalysis';
 import {
   normalizeWagonPositions,
@@ -1054,9 +1059,96 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
     ]);
   };
 
+  const inheritedOriginLookup = useMemo(() => {
+    const priorIds = new Set<string>();
+    const priorCodes = new Set<string>();
+    const otherReportIds = new Set<string>();
+
+    const currentRef = initialReport
+      ? initialReport
+      : {
+          date: ensureDateBR(dateBr || targetOpDateKey || autoData?.suggestedDate || todayStr),
+          shiftHorario: (shiftHorario || targetShiftHorario || autoData?.suggestedShift || '07x13') as ShiftHorario,
+          isFinalized: false,
+          createdAt: new Date().toISOString(),
+        };
+
+    (shiftReports || []).forEach((rep) => {
+      if (initialReport && rep.id === initialReport.id) return;
+      otherReportIds.add(rep.id);
+      const isPrior =
+        compareShiftReportsChronologically(rep, currentRef) < 0 ||
+        (!initialReport && Boolean(rep.isFinalized));
+      if (!isPrior) return;
+
+      (rep.railwayItems || []).forEach((item) => {
+        const tId = (item.trainId || '').trim();
+        const iId = (item.id || '').trim().replace(/^item-(ant|dis)-/, '');
+        const code = (item.trainCode || '').trim().toUpperCase();
+        const orig = (item.originalTrainCode || '').trim().toUpperCase();
+        if (tId) priorIds.add(tId);
+        if (iId) priorIds.add(iId);
+        if (code) priorCodes.add(code);
+        if (orig) priorCodes.add(orig);
+      });
+      (rep.acceptanceLots || []).forEach((lot) => {
+        const c = (lot.trainCode || '').trim().toUpperCase();
+        if (c) priorCodes.add(c);
+      });
+    });
+
+    return { priorIds, priorCodes, otherReportIds };
+  }, [
+    shiftReports,
+    initialReport,
+    dateBr,
+    targetOpDateKey,
+    autoData?.suggestedDate,
+    autoData?.suggestedShift,
+    todayStr,
+    shiftHorario,
+    targetShiftHorario,
+  ]);
+
+  const isRowInheritedFromPreviousReport = (row: RailwayShiftTrainItem): boolean => {
+    const tId = (row.trainId || '').trim();
+    const iId = (row.id || '').trim().replace(/^item-(ant|dis)-/, '');
+    const code = (row.trainCode || '').trim().toUpperCase();
+    const orig = (row.originalTrainCode || '').trim().toUpperCase();
+
+    if (tId && inheritedOriginLookup.priorIds.has(tId)) return true;
+    if (iId && inheritedOriginLookup.priorIds.has(iId)) return true;
+    if (code && inheritedOriginLookup.priorCodes.has(code)) return true;
+    if (orig && inheritedOriginLookup.priorCodes.has(orig)) return true;
+
+    const matchedTrain = (trains || []).find(
+      (t) =>
+        (tId && t.id === tId) ||
+        (iId && t.id === iId) ||
+        (code && t.trainCode.trim().toUpperCase() === code) ||
+        (orig && t.trainCode.trim().toUpperCase() === orig)
+    );
+    if (
+      matchedTrain?.shiftReportId &&
+      matchedTrain.shiftReportId !== initialReport?.id &&
+      inheritedOriginLookup.otherReportIds.has(matchedTrain.shiftReportId)
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   const handleRemoveRailwayRow = (id: string) => {
     const rowToRemove = railwayRows.find((r) => r.id === id);
     if (!rowToRemove) return;
+
+    if (isRowInheritedFromPreviousReport(rowToRemove)) {
+      showToast(
+        'Este trem foi iniciado em um relatório anterior e não pode ser removido aqui. Para excluí-lo, exclua o relatório de turno que o originou.',
+        'warning'
+      );
+      return;
+    }
 
     // 1. Remove da tabela local do modal
     setRailwayRows((prev) => prev.filter((r) => r.id !== id));
@@ -1419,6 +1511,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
   }, [liveErrors]);
 
   const [draftSaveAttempted, setDraftSaveAttempted] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  const isAssistantMissing = submitAttempted && !(balancistaName && balancistaName.trim());
+  const isShiftHorarioMissing = submitAttempted && !shiftHorario;
+  const isShiftLetterMissing = submitAttempted && !shiftLetter;
+  const isDateMissing = submitAttempted && !(dateBr && dateBr.trim());
 
   const draftValidationErrors = useMemo(() => {
     const errors: string[] = [];
@@ -1563,10 +1661,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
     } else {
       const errs = validateReport();
       if (errs.length > 0) {
+        setSubmitAttempted(true);
         setValidationErrors(errs);
         setShowSubmitConfirm(false);
         return;
       }
+      setSubmitAttempted(false);
     }
 
     setValidationErrors([]);
@@ -1577,10 +1677,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
   const handleOpenEmailBeforeSubmit = () => {
     const errs = validateReport();
     if (errs.length > 0) {
+      setSubmitAttempted(true);
       setValidationErrors(errs);
       setShowSubmitConfirm(false);
       return;
     }
+    setSubmitAttempted(false);
     setValidationErrors([]);
     setIsEmailPreSubmit(true);
     setIsEmailModalOpen(true);
@@ -1620,7 +1722,7 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-3.5 space-y-3.5 overflow-y-auto flex-1 text-xs bg-slate-100/60">
+        <form onSubmit={handleSubmit} noValidate className="p-3.5 space-y-3.5 overflow-y-auto flex-1 text-xs bg-slate-100/60">
           
           {/* SECTION 1: IDENTIFICAÇÃO DO TURNO */}
           <div className="bg-white border border-slate-300 rounded shadow-xs overflow-hidden">
@@ -1641,7 +1743,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                   value={balancistaName || ''}
                   onChange={(e) => setBalancistaName(e.target.value)}
                   placeholder=""
-                  className="w-full bg-white border border-slate-300 focus:border-orange-500 text-slate-900 px-2.5 py-1.5 rounded text-xs font-bold focus:outline-none"
+                  title={isAssistantMissing ? 'Campo obrigatório pendente' : undefined}
+                  className={`w-full px-2.5 py-1.5 rounded text-xs font-bold focus:outline-none ${
+                    isAssistantMissing
+                      ? 'bg-red-50 border-2 border-red-500 text-red-900 focus:border-red-600'
+                      : 'bg-white border border-slate-300 focus:border-orange-500 text-slate-900'
+                  }`}
                 />
               </div>
 
@@ -1653,7 +1760,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                 <select
                   value={shiftHorario || ''}
                   onChange={(e) => setShiftHorario(e.target.value as ShiftHorario)}
-                  className="w-full bg-white border border-slate-300 text-slate-900 px-2 py-1.5 rounded text-xs font-mono font-extrabold focus:outline-none cursor-pointer"
+                  title={isShiftHorarioMissing ? 'Campo obrigatório pendente' : undefined}
+                  className={`w-full px-2 py-1.5 rounded text-xs font-mono font-extrabold focus:outline-none cursor-pointer ${
+                    isShiftHorarioMissing
+                      ? 'bg-red-50 border-2 border-red-500 text-red-900 focus:border-red-600'
+                      : 'bg-white border border-slate-300 text-slate-900'
+                  }`}
                 >
                   <option value="">SELECIONE O HORÁRIO...</option>
                   <option value="07x13">(07h - 13h)</option>
@@ -1671,7 +1783,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                 <select
                   value={shiftLetter || ''}
                   onChange={(e) => setShiftLetter(e.target.value as ShiftLetter)}
-                  className="w-full bg-white border border-slate-300 text-slate-900 px-2 py-1.5 rounded text-xs font-mono font-extrabold focus:outline-none cursor-pointer"
+                  title={isShiftLetterMissing ? 'Campo obrigatório pendente' : undefined}
+                  className={`w-full px-2 py-1.5 rounded text-xs font-mono font-extrabold focus:outline-none cursor-pointer ${
+                    isShiftLetterMissing
+                      ? 'bg-red-50 border-2 border-red-500 text-red-900 focus:border-red-600'
+                      : 'bg-white border border-slate-300 text-slate-900'
+                  }`}
                 >
                   <option value="">SELECIONE O TURNO...</option>
                   <option value="A">TURNO A</option>
@@ -1694,7 +1811,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                   maxLength={10}
                   value={dateBr || ''}
                   onChange={(e) => handleTextDateChange(e.target.value)}
-                  className="w-full bg-white border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded text-xs font-mono font-bold focus:outline-none focus:border-orange-500"
+                  title={isDateMissing ? 'Campo obrigatório pendente' : undefined}
+                  className={`w-full px-2.5 py-1.5 rounded text-xs font-mono font-bold focus:outline-none ${
+                    isDateMissing
+                      ? 'bg-red-50 border-2 border-red-500 text-red-900 focus:border-red-600'
+                      : 'bg-white border border-slate-300 text-slate-900 focus:border-orange-500'
+                  }`}
                 />
               </div>
             </div>
@@ -2209,12 +2331,23 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                         .filter((r) => r.terminalUnit === 'TEG')
                         .map((row) => {
                           const wagonsState = getWagonsColumnState(row);
-                          const isPrefixMissing = draftSaveAttempted && !(row.trainCode && row.trainCode.trim());
+                          const showCoreValidation = draftSaveAttempted || submitAttempted;
+                          const isDocArrivalMissing =
+                            submitAttempted && !(row.docArrivalTime && row.docArrivalTime.trim());
+                          const isPrefixMissing =
+                            showCoreValidation && !(row.trainCode && row.trainCode.trim());
                           const isWagonsMissing =
-                            draftSaveAttempted &&
+                            showCoreValidation &&
                             !wagonsState.isLocked &&
                             !(Number(row.wagonsCount || 0) > 0);
-                          const isRailroadMissing = draftSaveAttempted && !(row.railroad && row.railroad.trim());
+                          const isRailroadMissing =
+                            showCoreValidation && !(row.railroad && row.railroad.trim());
+                          const isDockingTimeMissing =
+                            submitAttempted &&
+                            row.docStatus !== 'ACEITE' &&
+                            !(row.dockingTime && row.dockingTime.trim());
+                          const isClientMissing =
+                            submitAttempted && !(row.client && row.client.trim());
                           return (
                           <tr key={row.id} className="divide-x divide-slate-300 hover:bg-orange-50/40 transition-colors">
                             {/* Data-Hora Doc Chegou */}
@@ -2226,7 +2359,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                 onChange={(e) => handleUpdateRow(row.id, 'docArrivalTime', formatDateTimeBR(e.target.value))}
                                 placeholder="DD/MM/AAAA HH:MM"
                                 maxLength={16}
-                                className="w-full bg-white border border-slate-200 font-mono text-[11px] px-1.5 py-1 rounded text-slate-900 focus:outline-none focus:border-slate-400 font-medium text-center"
+                                title={isDocArrivalMissing ? 'Campo obrigatório pendente' : undefined}
+                                className={`w-full font-mono text-[11px] px-1.5 py-1 rounded focus:outline-none font-medium text-center ${
+                                  isDocArrivalMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 placeholder-red-400 focus:border-red-600'
+                                    : 'bg-white border border-slate-200 text-slate-900 focus:border-slate-400'
+                                }`}
                               />
                             </td>
 
@@ -2393,6 +2531,8 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                 className={`w-full font-mono text-[11px] px-1.5 py-1 rounded focus:outline-none text-center font-bold ${
                                   row.docStatus === 'ACEITE'
                                     ? 'bg-emerald-50/80 border border-emerald-300 text-emerald-950 pl-5 cursor-not-allowed'
+                                    : isDockingTimeMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 placeholder-red-400 focus:border-red-600'
                                     : 'bg-white border border-slate-200 text-slate-900'
                                 }`}
                               />
@@ -2480,7 +2620,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                               <select
                                 value={row.client || ''}
                                 onChange={(e) => handleUpdateRow(row.id, 'client', e.target.value)}
-                                className="w-full bg-white border border-slate-200 font-bold px-1.5 py-1 rounded text-slate-900 focus:outline-none uppercase text-xs cursor-pointer"
+                                title={isClientMissing ? 'Campo obrigatório pendente' : undefined}
+                                className={`w-full font-bold px-1.5 py-1 rounded focus:outline-none uppercase text-xs cursor-pointer ${
+                                  isClientMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 focus:border-red-600'
+                                    : 'bg-white border border-slate-200 text-slate-900'
+                                }`}
                               >
                                 <option value="">SELECIONE...</option>
                                 {(clientOptions?.TEG || []).map((client) => (
@@ -2496,7 +2641,23 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
 
                             {/* Remove Action */}
                             <td className="p-0.5 text-center w-[28px] max-w-[28px]">
-                              <DeleteConfirmButton onDelete={() => handleRemoveRailwayRow(row.id)} />
+                              {isRowInheritedFromPreviousReport(row) ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    showToast(
+                                      'Trem iniciado em relatório anterior. Para excluí-lo, exclua o relatório de turno que o originou.',
+                                      'warning'
+                                    )
+                                  }
+                                  title="Trem iniciado em relatório anterior. Para removê-lo da Gestão Ferroviária, exclua o relatório de turno que o originou."
+                                  className="p-1 text-slate-400 hover:text-slate-600 rounded transition-colors cursor-not-allowed mx-auto flex items-center justify-center"
+                                >
+                                  <Lock className="w-3.5 h-3.5" />
+                                </button>
+                              ) : (
+                                <DeleteConfirmButton onDelete={() => handleRemoveRailwayRow(row.id)} />
+                              )}
                             </td>
                           </tr>
                           );
@@ -2607,12 +2768,23 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                         .filter((r) => r.terminalUnit === 'TEAG')
                         .map((row) => {
                           const wagonsState = getWagonsColumnState(row);
-                          const isPrefixMissing = draftSaveAttempted && !(row.trainCode && row.trainCode.trim());
+                          const showCoreValidation = draftSaveAttempted || submitAttempted;
+                          const isDocArrivalMissing =
+                            submitAttempted && !(row.docArrivalTime && row.docArrivalTime.trim());
+                          const isPrefixMissing =
+                            showCoreValidation && !(row.trainCode && row.trainCode.trim());
                           const isWagonsMissing =
-                            draftSaveAttempted &&
+                            showCoreValidation &&
                             !wagonsState.isLocked &&
                             !(Number(row.wagonsCount || 0) > 0);
-                          const isRailroadMissing = draftSaveAttempted && !(row.railroad && row.railroad.trim());
+                          const isRailroadMissing =
+                            showCoreValidation && !(row.railroad && row.railroad.trim());
+                          const isDockingTimeMissing =
+                            submitAttempted &&
+                            row.docStatus !== 'ACEITE' &&
+                            !(row.dockingTime && row.dockingTime.trim());
+                          const isClientMissing =
+                            submitAttempted && !(row.client && row.client.trim());
                           return (
                           <tr key={row.id} className="divide-x divide-slate-300 hover:bg-sky-50/40 transition-colors">
                             {/* Data-Hora Doc Chegou */}
@@ -2624,7 +2796,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                 onChange={(e) => handleUpdateRow(row.id, 'docArrivalTime', formatDateTimeBR(e.target.value))}
                                 placeholder="DD/MM/AAAA HH:MM"
                                 maxLength={16}
-                                className="w-full bg-white border border-slate-200 font-mono text-[11px] px-1.5 py-1 rounded text-slate-900 focus:outline-none focus:border-slate-400 font-medium text-center"
+                                title={isDocArrivalMissing ? 'Campo obrigatório pendente' : undefined}
+                                className={`w-full font-mono text-[11px] px-1.5 py-1 rounded focus:outline-none font-medium text-center ${
+                                  isDocArrivalMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 placeholder-red-400 focus:border-red-600'
+                                    : 'bg-white border border-slate-200 text-slate-900 focus:border-slate-400'
+                                }`}
                               />
                             </td>
 
@@ -2791,6 +2968,8 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                                 className={`w-full font-mono text-[11px] px-1.5 py-1 rounded focus:outline-none text-center font-bold ${
                                   row.docStatus === 'ACEITE'
                                     ? 'bg-emerald-50/80 border border-emerald-300 text-emerald-950 pl-5 cursor-not-allowed'
+                                    : isDockingTimeMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 placeholder-red-400 focus:border-red-600'
                                     : 'bg-white border border-slate-200 text-slate-900'
                                 }`}
                               />
@@ -2878,7 +3057,12 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
                               <select
                                 value={row.client || ''}
                                 onChange={(e) => handleUpdateRow(row.id, 'client', e.target.value)}
-                                className="w-full bg-white border border-slate-200 font-bold px-1.5 py-1 rounded text-slate-900 focus:outline-none uppercase text-xs cursor-pointer"
+                                title={isClientMissing ? 'Campo obrigatório pendente' : undefined}
+                                className={`w-full font-bold px-1.5 py-1 rounded focus:outline-none uppercase text-xs cursor-pointer ${
+                                  isClientMissing
+                                    ? 'bg-red-50 border-2 border-red-500 text-red-900 focus:border-red-600'
+                                    : 'bg-white border border-slate-200 text-slate-900'
+                                }`}
                               >
                                 <option value="">SELECIONE...</option>
                                 {(clientOptions?.TEAG || []).map((client) => (
@@ -2894,7 +3078,23 @@ export const RelatorioTurnoModal: React.FC<RelatorioTurnoModalProps> = ({
 
                             {/* Remove Action */}
                             <td className="p-0.5 text-center w-[28px] max-w-[28px]">
-                              <DeleteConfirmButton onDelete={() => handleRemoveRailwayRow(row.id)} />
+                              {isRowInheritedFromPreviousReport(row) ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    showToast(
+                                      'Trem iniciado em relatório anterior. Para excluí-lo, exclua o relatório de turno que o originou.',
+                                      'warning'
+                                    )
+                                  }
+                                  title="Trem iniciado em relatório anterior. Para removê-lo da Gestão Ferroviária, exclua o relatório de turno que o originou."
+                                  className="p-1 text-slate-400 hover:text-slate-600 rounded transition-colors cursor-not-allowed mx-auto flex items-center justify-center"
+                                >
+                                  <Lock className="w-3.5 h-3.5" />
+                                </button>
+                              ) : (
+                                <DeleteConfirmButton onDelete={() => handleRemoveRailwayRow(row.id)} />
+                              )}
                             </td>
                           </tr>
                           );
